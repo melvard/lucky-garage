@@ -1,0 +1,189 @@
+# Lucky Garage — Architecture
+
+Status: **Approved 2026-12-02** (Phase 2). Decisions are recorded in [DECISIONS.md](DECISIONS.md).
+
+## 1. Overview
+
+The platform is a pnpm workspace of small packages with a strict, lint-enforced dependency direction. The **local game service** (an RGS stand-in) runs in a Web Worker, owns configuration, wallet and rounds, and is the only component that settles outcomes. The **game client** follows the service's authoritative state and presents it. The **tools** (studio, lab, inspector) analyse configurations with the pure math package and observe the client and service through typed event channels.
+
+```text
+              ┌──────────────── apps/platform ────────────────┐
+              │   tools (React): studio · lab · inspector     │
+              └───────┬──────────────┬────────────────────────┘
+                      │ analysis     │ observe / control
+                      ▼              ▼
+ apps/game ──► embed ──► render (PixiJS) ──► client ──Transport──► service (Web Worker)
+                                              │                      │      │
+                                              └────── domain ◄───────┘    math
+                                                         ▲                  │
+                                                         └──────────────────┘
+```
+
+| Choice | Decision | Reason |
+|---|---|---|
+| Where math runs | Inside the service only; tools import it for analysis, never for settlement | Single authority for outcomes |
+| Client knowledge of rounds | Service is the source of truth; client follows | Recovery after refresh is a query, not a reconciliation |
+| Events | Typed channels per layer, explicit unsubscribe | Inspector stays decoupled; no leaks on destroy |
+| App structure | One tools app with routes plus a separate lightweight game entry | Embeddable game bundle stays small and React-free |
+| Configuration ownership | Service loads, validates and versions configs; client receives an immutable hashed snapshot per session | Client cannot drift from the config used to evaluate a round |
+
+## 2. Packages and dependency rules
+
+```text
+packages/
+  domain/   Zod schemas, types, branded IDs, Result type, errors          → zod
+  math/     strips, windows, paylines, evaluation, features, RNG,
+            exact analysis, enumeration, Monte Carlo                      → domain
+  service/  sessions, wallet ledger, rounds, idempotency, recovery,
+            fault injection, IndexedDB repositories, worker entry         → domain, math
+  client/   Transport, ServiceClient, presentation state machine, events  → domain
+  render/   PixiJS game: reels, rig, timeline, audio, HUD, layout         → domain, client, pixi.js
+  embed/    createGame() and <lucky-garage-game> custom element           → client, render
+  tools/    React studio, lab, inspector, SVG charts                      → domain, math, client, react
+  art/      SVG sources, rig/clip data, atlas and audio build scripts     → build-time only
+apps/
+  game/                standalone and iframe page                         → embed
+  platform/            game + studio + lab + inspector                    → embed, tools
+  portfolio-example/   plain HTML host page using the built embed bundle
+```
+
+Enforced rules (`eslint-plugin-boundaries`, CI-gated):
+
+- `math` has no DOM, Pixi, React or IndexedDB access. Its `tsconfig` uses `lib: ["ES2022"]` without DOM types.
+- `render` and `embed` never import `math` or `service`; they reach the service only through `client`'s `Transport`.
+- `tools` may import `math` for analysis; round settlement still goes through `client`.
+
+## 3. Domain model
+
+```ts
+type SymbolId = Brand<string, "SymbolId">;
+
+interface GameConfig {
+  id: string; version: number; hash: string;   // SHA-256 of canonical JSON
+  grid: { reels: 5; rows: 3 };
+  symbols: SymbolDef[];                         // kind: "regular" | "wild" | "scatter"
+  reelSets: { base: ReelStrip[]; free: ReelStrip[] };
+  paylines: Payline[];                          // row index per reel
+  paytable: Record<SymbolId, PayEntry>;         // pays for 3/4/5 of a kind
+  features: { freeSpins: { triggerCount: number; awards: Record<number, number>;
+              multiplier: number; retriggerCap: number } };
+  stake: { coinValues: Minor[]; linesFixed: 20 };
+}
+```
+
+- Money: integer minor units as `bigint` (`Minor`). No floating-point money anywhere.
+- Theoretical figures: exact rationals (bigint numerator/denominator), converted to float only for display.
+- Zod schemas are the single source; TypeScript types are inferred and JSON Schema is generated from them.
+
+## 4. Math engine
+
+- `evaluateSpin(config, mode, stops) → SpinResult`: pure and deterministic; returns window, line wins, scatter win and feature transition.
+- `Rng` interface; `Xoshiro128**` implementation; each round records `{ seed, draws }` for exact replay. Seeds come from `crypto.getRandomValues`. Not a certified RNG.
+- Exact base RTP computed two independent ways that must agree exactly:
+  1. analytical per-line counting from per-reel symbol occurrence (milliseconds);
+  2. brute-force enumeration of all stop combinations on a worker pool (seconds).
+- Free spins: exact per-spin expectation on the free reel set; spin count with capped retrigger solved as a finite Markov chain. Feature RTP combines trigger probability, expected spins, per-spin expectation and multiplier, with retrigger probability carried in the chain states so dependent quantities stay consistent.
+- Variance: exact for the base game; feature contribution via the law of total variance over the chain. Monte Carlo cross-checks with confidence intervals; documentation labels each figure as exact or estimated.
+
+## 5. Local service protocol
+
+```ts
+type Request =
+  | { type: "session.open"; reqId; resumeToken? }
+  | { type: "round.play"; reqId; sessionId; idempotencyKey; stake: Minor }
+  | { type: "round.complete"; reqId; sessionId; roundId }      // presentation acknowledged
+  | { type: "config.list" | "config.validate" | "config.activate"; reqId; ... }
+  | { type: "debug.fault"; reqId; fault: FaultSpec };           // disabled in embed demo mode
+
+type Response = { reqId; ok: true; data } | { reqId; ok: false; error: ServiceError };
+```
+
+- Messages carry a protocol version; unknown versions are rejected.
+- Idempotency: `(sessionId, idempotencyKey)` maps to the stored response; replays return it unchanged and never debit twice.
+- One IndexedDB transaction per play covers round state and ledger entries; a failed write rolls back entirely.
+- Fault injection sits at the transport boundary: drop response, delay past timeout, duplicate, fail ledger write, corrupt config. Logic is never special-cased for faults.
+- Local isolation demonstrates an architectural boundary only. It provides none of the security guarantees of a remote server.
+
+## 6. State machines
+
+Both are typed transition tables, `transition(state, event) → state | InvalidTransition`, recording every transition with timestamp and causing event.
+
+**Service round**
+
+```text
+CREATED → VALIDATED → DEBIT_RECORDED → OUTCOME_RECORDED → SETTLED → CLOSED
+                                            └→ FEATURE_ACTIVE ⟲ (per free spin) → SETTLED
+CREATED | VALIDATED → REJECTED          (no debit made)
+DEBIT_RECORDED      → VOIDED            (debit refunded)
+```
+
+`SETTLED` but not `CLOSED` means the client has not acknowledged presentation; recovery replays it.
+
+**Client presentation**
+
+```text
+BOOT → LOADING_ASSETS → CONNECTING → IDLE → REQUESTING → PRESENTING → AWAITING_ACK → IDLE
+PRESENTING = spinning → stopping → wins
+CONNECTING → RECOVERING → PRESENTING        (service reports an open round)
+FEATURE_INTRO → FEATURE_SPIN (REQUESTING/PRESENTING per spin) → FEATURE_OUTRO → IDLE
+any → ERROR(recoverable | fatal)
+```
+
+Spin input is accepted only in `IDLE`. Animation reads the authoritative result and never alters it.
+
+## 7. Rendering
+
+- PixiJS v8, WebGL renderer (WebGPU opt-in), resolution `min(devicePixelRatio, 2)`.
+- Layers: background, reels, frame, mascot, fx, ui.
+- Reels: masked strips of pooled sprites (about 6 per reel); motion from the deterministic in-house timeline on the Pixi ticker with an injectable clock; blur texture at high speed.
+- Atlases: SVG → PNG at 1× and 2× with `sharp`, MaxRects packing; separate atlases for symbols and mascot/frame. Fonts subsetted and bundled.
+- Layout: logical 1920×1080 landscape and 1080×1920 portrait; scaled to the container via `ResizeObserver`.
+- Mascot: in-house bone rig (part hierarchy, data-defined clips, rope meshes for limbs).
+- Reduced motion: shortened spins, no shake, static mascot poses.
+- Audio: one Web Audio context per instance, suspended until first gesture, closed on destroy.
+- Accessibility: HUD is drawn in Pixi and mirrored by a visually hidden DOM control layer in the shadow root for keyboard and screen-reader use.
+
+## 8. Embedding contract
+
+```ts
+createGame(opts: {
+  container: HTMLElement;
+  mode?: "demo" | "educational";
+  configUrl?: string;                 // bundled local path only
+  muted?: boolean;
+  reducedMotion?: "auto" | boolean;
+  storageNamespace?: string;          // isolates IndexedDB per instance
+}): Promise<GameHandle>;
+
+interface GameHandle {
+  pause(): void; resume(): void; setMuted(muted: boolean): void;
+  destroy(): Promise<void>;
+  on(event: "ready" | "round" | "error", cb: (e) => void): Unsubscribe;
+}
+```
+
+- `<lucky-garage-game mode="demo" muted>` mounts on connect and destroys on disconnect.
+- Assets resolve relative to `import.meta.url`.
+- `destroy` terminates the worker, destroys the Pixi application and textures, closes audio, disconnects observers and clears the shadow root.
+- Iframe fallback: `apps/game` page.
+
+## 9. Dependencies
+
+| Category | Packages |
+|---|---|
+| Runtime | `pixi.js`, `zod`; `react`, `react-dom` in tools only |
+| Build-time | `vite`, `typescript`, `sharp`, atlas packer, `subset-font`, `vite-plugin-pwa` |
+| Dev / test | `vitest`, `@vitest/coverage-v8`, `fast-check`, `fake-indexeddb`, `@playwright/test`, `eslint`, `typescript-eslint`, `eslint-plugin-boundaries`, `prettier`, `zod-to-json-schema` |
+| Bundled assets | atlases, subsetted OFL fonts, synthesised or CC0 audio, `ATTRIBUTION.md` |
+
+Not used: GSAP, Spine, chart libraries, XState/Redux, CSS frameworks, router libraries, `idb` (IndexedDB wrapper is handwritten).
+
+## 10. Testing layers
+
+| Layer | Approach |
+|---|---|
+| math | unit + property-based (`fast-check`); golden test pins the canonical config's exact RTP fraction |
+| service | in-process transport + `fake-indexeddb`; every fault, idempotency, recovery after simulated restart |
+| client | all valid and invalid state transitions |
+| render | timeline stepping and layout math in Vitest; visual snapshots in Playwright |
+| e2e | offline run with request guard, play, refresh mid-round, studio export/import, lab report, 50× embed mount/destroy |

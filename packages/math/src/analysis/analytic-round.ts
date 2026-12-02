@@ -37,6 +37,10 @@ export interface AnalyticRound {
   readonly expectedFreeSpinsPerTrigger: Rational;
   /** Expected win of one free spin, coins (multiplier applied). */
   readonly expectedFreeSpinWin: Rational;
+  /** E[free spins played per round] = P(trigger) · E[spins | trigger]. */
+  readonly expectedFreeSpinsPerRound: Rational;
+  /** E[N_a] by initial award a. */
+  readonly spinsByAward: ReadonlyMap<number, Rational>;
 }
 
 function awardFor(model: Model, scatterCount: number): number {
@@ -45,22 +49,34 @@ function awardFor(model: Model, scatterCount: number): number {
     : 0;
 }
 
-export function analyticRound(model: Model): AnalyticRound {
-  const base = analyticExpectation(model, "base");
-  const free = analyticExpectation(model, "free");
-
-  // Free-mode classes by award; win moments are irrelevant for E[N] (w = 1 is used).
+/**
+ * Free-spin outcome classes by the spins they add, from the analytic scatter
+ * distribution. Win moments are zero: enough for the chain's spin counts
+ * and length distribution, not for win moments.
+ */
+export function analyticFreeSpinClasses(
+  model: Model,
+  free = analyticExpectation(model, "free"),
+): SpinClass[] {
   const byAward = new Map<number, Rational>();
   free.scatterDistribution.forEach((p, k) => {
     const award = awardFor(model, k);
     byAward.set(award, add(byAward.get(award) ?? ZERO_R, p));
   });
-  const classes: SpinClass[] = [...byAward].map(([award, probability]) => ({
-    award,
-    probability,
-    winMoment1: ZERO_R,
-    winMoment2: ZERO_R,
-  }));
+  return [...byAward]
+    .sort(([a], [b]) => a - b)
+    .map(([award, probability]) => ({
+      award,
+      probability,
+      winMoment1: ZERO_R,
+      winMoment2: ZERO_R,
+    }));
+}
+
+export function analyticRound(model: Model): AnalyticRound {
+  const base = analyticExpectation(model, "base");
+  const free = analyticExpectation(model, "free");
+  const classes = analyticFreeSpinClasses(model, free);
 
   const spinsByAward = new Map<number, Rational>();
   let featureWin = ZERO_R;
@@ -91,5 +107,7 @@ export function analyticRound(model: Model): AnalyticRound {
     expectedFreeSpinsPerTrigger:
       triggerProbability.num === 0n ? ZERO_R : div(spinsSum, triggerProbability),
     expectedFreeSpinWin: free.spin,
+    expectedFreeSpinsPerRound: spinsSum,
+    spinsByAward,
   };
 }

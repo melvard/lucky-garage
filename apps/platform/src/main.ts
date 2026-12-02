@@ -1,13 +1,22 @@
 import { ART_SYMBOL_IDS, createGame } from "@lucky-garage/embed";
 import type { GameHandle } from "@lucky-garage/embed";
-import { createReportWorker, mountStudio, workerReporter } from "@lucky-garage/tools";
+import {
+  createLabWorker,
+  createReportWorker,
+  defaultPoolSize,
+  mountLab,
+  mountStudio,
+  workerReporter,
+} from "@lucky-garage/tools";
 import type { RoundStatus, StudioService } from "@lucky-garage/tools";
 
 /**
- * Platform page: the game in educational mode and the configuration studio,
- * sharing one service worker (one wallet, one configuration store). The
- * studio reaches the service through the game's client; activation takes
- * effect for the game's next round.
+ * Platform page: the game in educational mode, the configuration studio and
+ * the mathematical laboratory, sharing one service worker (one wallet, one
+ * configuration store). The studio and the laboratory reach the service
+ * through the game's client; activation takes effect for the game's next
+ * round. The laboratory only reads configurations; its computations run on
+ * its own worker pool.
  */
 
 const byId = (id: string): HTMLElement => {
@@ -19,8 +28,9 @@ const byId = (id: string): HTMLElement => {
 const tabs = {
   play: byId("tab-play"),
   studio: byId("tab-studio"),
+  lab: byId("tab-lab"),
 };
-const views = { play: byId("play"), studio: byId("studio") };
+const views = { play: byId("play"), studio: byId("studio"), lab: byId("lab") };
 type View = keyof typeof views;
 
 const game: GameHandle = await createGame({
@@ -39,6 +49,7 @@ const roundStatus: RoundStatus = {
 };
 
 let studio: ReturnType<typeof mountStudio> | null = null;
+let lab: ReturnType<typeof mountLab> | null = null;
 const reporter = workerReporter(createReportWorker());
 
 function show(view: View): void {
@@ -65,6 +76,16 @@ function show(view: View): void {
         },
       },
     });
+  } else if (view === "lab") {
+    game.pause();
+    if (lab === null)
+      lab = mountLab(views.lab, {
+        service,
+        createWorker: createLabWorker,
+        poolSize: defaultPoolSize(),
+      });
+    // The studio may have saved or activated versions since the last visit.
+    else void lab.model.refreshVersions();
   } else {
     game.resume();
   }
@@ -77,4 +98,7 @@ tabs.play.addEventListener("click", () => {
 tabs.studio.addEventListener("click", () => {
   show("studio");
 });
-show(location.hash === "#studio" ? "studio" : "play");
+tabs.lab.addEventListener("click", () => {
+  show("lab");
+});
+show(location.hash === "#studio" ? "studio" : location.hash === "#lab" ? "lab" : "play");

@@ -478,6 +478,12 @@ E[W]   = E[base spin] + Σ_k P(K = k) · E[F_{a_k}],      RTP = E[W] / B
 
 _E[N_a]_ is the Markov chain above with _w = 1_ and the free-mode scatter classes from the analytic convolution; _E[base spin]_ and _E[free spin win]_ come from Method 2. This takes about 0.3 s regardless of strip length, so the configuration studio recomputes it on every edit. It agrees exactly with the enumeration (tested on the toy model and against the committed canonical report). It does not give variance or hit frequency. See [analytic-round.ts](../packages/math/src/analysis/analytic-round.ts).
 
+### RTP breakdown and feature distribution (laboratory)
+
+The RTP splits exactly into contributions per (mode, symbol, match count) and per scatter count. Base components are E[pay] / B over the base stop space. Free components use the same Wald argument as above: E[free spins per round] · multiplier · E[pay per free spin] / B. They sum to the round RTP exactly (tested).
+
+The number of free spins played from an award _a_ has a finite distribution: forward propagation over (spins remaining, retriggers used, spins played) gives P(N_a = s) and P(retriggers = r). Its mean equals E[N_a]. For the canonical model with award 8: P(no retrigger) = 94.44%, so N = 8 with that probability. See [MATHEMATICAL_LABORATORY.md](MATHEMATICAL_LABORATORY.md).
+
 ### Method 3: Monte Carlo (estimate)
 
 With _N_ simulated rounds, sample mean _x̄_ and sample standard deviation _s_ of _W/B_:
@@ -499,6 +505,8 @@ The simulator ([monte-carlo.ts](../packages/math/src/analysis/monte-carlo.ts)) u
 pnpm math:report      # recompute and write docs/reports/*.json and *.md (~40 s)
 pnpm test:exact       # recompute and fail if the committed report differs
 ```
+
+The laboratory (`pnpm platform`, Lab tab) runs the same enumeration and simulation on a worker pool and exports the same report.
 
 The fast test suite also fails if the committed report was produced from a different configuration (SHA-256), or if its expectations differ from the analytic method.
 

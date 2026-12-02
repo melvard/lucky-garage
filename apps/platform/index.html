@@ -77,7 +77,8 @@
         flex: 1 1 auto;
         min-width: 0;
       }
-      #studio {
+      #studio,
+      #lab {
         overflow: auto;
       }
     </style>
@@ -90,6 +91,7 @@
         <button id="tab-studio" role="tab" aria-selected="false" aria-controls="studio">
           Studio
         </button>
+        <button id="tab-lab" role="tab" aria-selected="false" aria-controls="lab">Lab</button>
       </nav>
       <span class="note">Fictional credits only — no real money. Runs entirely in this page.</span>
     </header>
@@ -97,6 +99,7 @@
       <div id="game"></div>
     </section>
     <section id="studio" class="view" role="tabpanel" aria-labelledby="tab-studio" hidden></section>
+    <section id="lab" class="view" role="tabpanel" aria-labelledby="tab-lab" hidden></section>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

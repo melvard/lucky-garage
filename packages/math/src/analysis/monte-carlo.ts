@@ -32,7 +32,24 @@ export interface MonteCarloAccumulator {
   /** Σ base-spin wins² (coins²). */
   baseSumSquares: number;
   maxWin: number;
+  /** Rounds per `ROUND_WIN_BUCKETS` range of the round win (× total bet). */
+  winBuckets: number[];
 }
+
+/**
+ * Ranges of the round win as a multiple of the total bet, for the simulated
+ * payout distribution: [label, lower bound inclusive]. "0" is exactly zero.
+ */
+export const ROUND_WIN_BUCKETS: readonly (readonly [label: string, from: number])[] = [
+  ["0", 0],
+  ["(0, 1)", Number.MIN_VALUE],
+  ["[1, 2)", 1],
+  ["[2, 5)", 2],
+  ["[5, 10)", 5],
+  ["[10, 25)", 10],
+  ["[25, 100)", 25],
+  ["[100, ∞)", 100],
+];
 
 export const emptyAccumulator = (): MonteCarloAccumulator => ({
   rounds: 0,
@@ -44,6 +61,7 @@ export const emptyAccumulator = (): MonteCarloAccumulator => ({
   baseSum: 0,
   baseSumSquares: 0,
   maxWin: 0,
+  winBuckets: ROUND_WIN_BUCKETS.map(() => 0),
 });
 
 export interface MonteCarloTables {
@@ -73,6 +91,13 @@ export function simulateRounds(
     for (let r = 0; r < t.reels; r += 1) stops[r] = rng.nextInt(t.lengths[r] ?? 1);
   };
 
+  // Bucket lower bounds in coins (bucket 1 starts just above zero).
+  const bounds = ROUND_WIN_BUCKETS.map(([, from]) =>
+    from === Number.MIN_VALUE ? 1 : from * model.lineCount,
+  );
+  const lastBucket = bounds.length - 1;
+  const buckets = acc.winBuckets;
+
   for (let i = 0; i < rounds; i += 1) {
     draw(tables.base);
     const baseWin = evaluateFast(tables.base, stops, out);
@@ -101,6 +126,9 @@ export function simulateRounds(
     acc.baseSumSquares += baseWin * baseWin;
     if (win > 0 || initial > 0) acc.hits += 1;
     if (win > acc.maxWin) acc.maxWin = win;
+    let b = lastBucket;
+    while (b > 0 && win < (bounds[b] as number)) b -= 1;
+    buckets[b] = (buckets[b] ?? 0) + 1;
   }
   return acc;
 }
@@ -119,6 +147,7 @@ export function mergeAccumulators(
     baseSum: a.baseSum + b.baseSum,
     baseSumSquares: a.baseSumSquares + b.baseSumSquares,
     maxWin: Math.max(a.maxWin, b.maxWin),
+    winBuckets: a.winBuckets.map((n, i) => n + (b.winBuckets[i] ?? 0)),
   };
 }
 

@@ -48,3 +48,5 @@ export {
   symbolProbability,
 } from "./probability.js";
 export * from "./analysis/index.js";
+export { MC_Z_LIMIT, buildMathReport, renderMathReportMarkdown, volatilityBand } from "./report.js";
+export type { MathReport, MathReportInput } from "./report.js";

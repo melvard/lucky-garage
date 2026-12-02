@@ -544,3 +544,59 @@ Format: each ADR states context, decision, consequences. Status is one of Accept
 **Decision.** Symbol ids and kinds cannot be added, removed or changed in the studio; names, tiers and descriptions can. Imported configurations with symbols that have no artwork are refused (`studio.symbol-without-art`; the platform passes the art manifest's ids).
 
 **Consequences.** Every activatable configuration can be drawn. New symbols remain a code change (art plus configuration), which matches how real studios add them.
+
+---
+
+## ADR-0046 — One report builder for the CLI and the laboratory
+
+**Status:** Accepted (2026-12-02, M8)
+
+**Alternatives.** (a) The laboratory formats its own report: two schemas drift apart. (b) **Move the report assembly from `packages/math/tools/report.ts` into the math package (`buildMathReport`, `renderMathReportMarkdown`) and use it from both.**
+
+**Decision.** (b). The Monte Carlo section is optional (`null` when no simulation finished). The SHA-256 of the configuration is passed in, so the math package stays free of Node and Web APIs.
+
+**Consequences.** A laboratory export of the canonical version has the committed report's exact sections; a golden test enforces it. `pnpm math:report` output is unchanged (regenerated with no diff).
+
+---
+
+## ADR-0047 — A worker pool per run, and an in-process worker for tests
+
+**Status:** Accepted (2026-12-02, M8)
+
+**Alternatives.** (a) A long-lived pool: idle workers hold memory while the user plays, and cancelling a task mid-way needs cooperative checks in hot loops. (b) **Create the workers for one run and terminate them when it ends or is cancelled.**
+
+**Decision.** (b). Pool size is cores − 1, between 1 and 8. The worker logic is a plain function (`createLabHandler`); `inProcessWorker()` runs it behind the same message interface.
+
+**Consequences.** Cancel is immediate (terminate) and leaks nothing. Start-up costs about one configuration compile per worker, small next to a run. Unit tests cover pool, merging and model in Node without a browser.
+
+---
+
+## ADR-0048 — Monte Carlo streams have fixed seeds and merge in seed order
+
+**Status:** Accepted (2026-12-02, M8)
+
+**Decision.** A run of n rounds is 40 streams of ⌈n / 40⌉ rounds with Xoshiro128\*\* seeds 1000–1039, the scheme of `pnpm math:report`. The page merges stream results strictly in seed order, holding back any stream that finishes early, and records one convergence point per merged stream.
+
+**Consequences.** The curve and the result do not depend on pool size or timing (tested with pools of 1 and 3), and a 10⁸ laboratory run reproduces the committed report exactly. Rounds are rounded up to a multiple of 40. Fixed seeds make runs reproducible, not more accurate: a different seed set gives a different, equally valid estimate.
+
+---
+
+## ADR-0049 — RTP breakdown by attribution and Wald scaling; no exact round distribution
+
+**Status:** Accepted (2026-12-02, M8)
+
+**Decision.** Each line win is attributed to the (symbol, count) whose pay it is, mirroring `lineWinOf`; free-spin components are scaled by E[free spins per round] and the multiplier. The exact payout distribution is computed for single spins (from the enumeration); the round distribution (base spin plus feature) is shown from Monte Carlo in fixed win ranges.
+
+**Alternatives for the round distribution.** Exact convolution over every free-spin sequence: possible in principle, but the state space (spins remaining × retriggers × accumulated win) is large and the result adds little to the exact mean and variance.
+
+**Consequences.** Breakdown components sum exactly to the RTP (tested). The round-win chart is labelled as simulated.
+
+---
+
+## ADR-0050 — In-house SVG charts with a validated palette and table views
+
+**Status:** Accepted (2026-12-02, M8)
+
+**Decision.** Three chart components (horizontal stacked bars, columns, convergence line with interval band) in `packages/tools/src/lab/ui/charts.tsx`. Categorical colours come from a fixed order and were checked with a colour-vision and contrast validator. Every chart has hover tooltips and a table view with the same numbers.
+
+**Consequences.** No chart dependency (product specification: "Small in-house SVG chart components"). Two colours are below 3:1 contrast on white; value labels and table views carry the information. Dark mode is not provided (the tools have a single light theme).

@@ -5,3 +5,4 @@
  */
 export const PACKAGE_NAME = "@lucky-garage/tools" as const;
 export * from "./studio/index.js";
+export * from "./lab/index.js";

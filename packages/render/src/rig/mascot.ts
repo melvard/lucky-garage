@@ -9,7 +9,12 @@ import type { ClipDef, Key, RigDef, Track, TransformProp } from "./types.js";
  * have shown: there is no anticipation clip and no reaction to a loss.
  */
 
-const HAND = { x: 105, y: -30, rotation: 0.3 };
+/**
+ * Resting hands hang from the arms: the glove art points its fingers up from
+ * the wrist pivot, so a resting hand is turned about half a turn, with the
+ * fingers angled slightly outward along the arm.
+ */
+const HAND = { x: 105, y: -30, rotation: Math.PI - 0.45 };
 
 export const MASCOT_RIG: RigDef = {
   id: "sprocket",
@@ -170,10 +175,10 @@ const spin: ClipDef = {
   tracks: [
     track("handR", "x", ...crankX(110, 22)),
     track("handR", "y", ...crankY(-60, 22)),
-    hold("handR", "rotation", 0.9),
+    hold("handR", "rotation", 2.3),
     hold("handL", "x", -96),
     hold("handL", "y", -110),
-    hold("handL", "rotation", -0.4),
+    hold("handL", "rotation", -1.5),
     track("torso", "rotation", k(0, 0.05), k(320, 0.08), k(640, 0.05)),
     track("head", "rotation", k(0, -0.06), k(320, -0.1), k(640, -0.06)),
   ],
@@ -260,24 +265,24 @@ const bigWin: ClipDef = {
     track(
       "handL",
       "rotation",
-      k(0, -0.3),
+      k(0, -HAND.rotation),
       k(400, -0.6),
       k(800, 0.1),
       k(1200, -0.6),
       k(1600, 0.1),
-      k(2000, -0.3),
+      k(2000, -HAND.rotation),
     ),
     track("handR", "x", k(0, HAND.x), k(200, 125), k(1800, 125), k(2000, HAND.x)),
     track("handR", "y", k(0, HAND.y), k(200, -215), k(1800, -215), k(2000, HAND.y)),
     track(
       "handR",
       "rotation",
-      k(0, 0.3),
+      k(0, HAND.rotation),
       k(400, 0.6),
       k(800, -0.1),
       k(1200, 0.6),
       k(1600, -0.1),
-      k(2000, 0.3),
+      k(2000, HAND.rotation),
     ),
     ...shout(100, 1850, 2000),
   ],

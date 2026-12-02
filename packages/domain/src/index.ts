@@ -56,3 +56,4 @@ export type {
   ValidationResult,
 } from "./config/validate.js";
 export { CANONICAL_CONFIG, canonicalConfigJson } from "./config/canonical.js";
+export * from "./protocol/index.js";

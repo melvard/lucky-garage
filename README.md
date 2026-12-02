@@ -11,7 +11,7 @@ The platform consists of four connected products:
 | Configuration studio    | Visual editing, validation, versioning and diffing of game configurations                              |
 | Architecture inspector  | Live view of events, state machines, service requests and fictional wallet transactions                |
 
-> **Status:** M2 complete: exact mathematical model (RTP 96.1684%, [report](docs/reports/lucky-garage.canonical-v1.md)). See [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status:** M3 complete: local game service (sessions, wallet ledger, rounds, idempotency, recovery, fault injection on IndexedDB) and headless client ([protocol](docs/LOCAL_SERVICE_PROTOCOL.md), [state machines](docs/STATE_MACHINES.md)). M2: exact mathematical model (RTP 96.1684%, [report](docs/reports/lucky-garage.canonical-v1.md)). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Requirements
 
@@ -60,6 +60,7 @@ Allowed dependencies between packages are defined once in [`tooling/architecture
 - [Decisions (ADRs)](docs/DECISIONS.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Game rules](docs/GAME_RULES.md) and [mathematical model](docs/MATHEMATICAL_MODEL.md)
+- [Local service protocol](docs/LOCAL_SERVICE_PROTOCOL.md) and [state machines](docs/STATE_MACHINES.md)
 
 ## Responsible design
 

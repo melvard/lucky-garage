@@ -269,3 +269,76 @@ Format: each ADR states context, decision, consequences. Status is one of Accept
 **Decision.** Symbol counts per reel were set by hand in `packages/math/tools/strip-spec.canonical-v1.json`, with reels 1–3 favouring different low symbols to reduce hit frequency; the paytable from M1 is unchanged. Result: RTP 96.1684%, hit frequency 31.56%, σ 5.94 (medium), free spins 1 in 196.5 rounds.
 
 **Consequences.** Meets the targets (RTP ≈ 96%, hit frequency 28–32%, medium volatility). No automated optimiser was used (ADR-0008).
+
+---
+
+## ADR-0024 — Step-wise rounds with persisted generator state; credit at settlement
+
+**Status:** Accepted (2026-12-02, M3)
+
+**Context.** A free-spins feature can last dozens of spins. The client must be able to show each spin as it is decided, and a refresh in the middle must resume the same feature.
+
+**Decision.**
+
+- `round.play` plays the base spin. Each free spin is a separate `round.freeSpin` request. Each round gets a fresh Xoshiro128\*\* state from `crypto.getRandomValues`, and the service stores the generator state after every spin.
+- The total win is credited once, when the round settles. A round that is still open has paid nothing.
+- The generator state never leaves the service.
+
+**Consequences.** A restart resumes the feature exactly. Stepping through a round reproduces `playRound` for the same seed, which is tested. Voiding an open round needs only a stake refund. The balance shown during a feature does not yet include its wins; the presentation shows the running feature win separately.
+
+---
+
+## ADR-0025 — Business failures are committed outcomes; idempotency stores them
+
+**Status:** Accepted (2026-12-02, M3)
+
+**Decision.**
+
+- Inside a transaction, rejections (insufficient funds, invalid stake, wrong state, wallet refused) are returned as values. They are committed together with their audit records (a `REJECTED` round) and the idempotency entry.
+- Thrown errors (storage failures, invariant violations) abort the transaction. Nothing is stored under the key, so a retry runs the request again.
+- Events are published only after commit, and not for replays.
+- `SESSION_NOT_FOUND` is thrown, not stored, so unknown session ids never create idempotency records.
+
+**Consequences.** Repeating a key always returns the first outcome, success or failure. A failure part-way through can never leave a debit without its round, a round without its debit, or an event for work that was rolled back.
+
+---
+
+## ADR-0026 — Where faults are injected
+
+**Status:** Accepted (2026-12-02, M3)
+
+**Decision.**
+
+- Transport faults (drop, duplicate, delay) live in `ServiceHost`, after the service has handled the request.
+- `storage-failure` is a store decorator that aborts the next readwrite transaction at commit.
+- `wallet-unavailable` is consumed at the single debit-authorisation point.
+- One `FaultController` is shared by all three. It cannot be armed when faults are disabled (`allowFaults: false` in embedded demo mode), and the host refuses all `debug.*` requests then.
+- "Invalid config", "refresh mid-round" and "interrupted round" are demonstrated with real operations (a rejected `config.save`, a new page with the resume token, `debug.voidRound`), not special faults.
+
+**Consequences.** Apart from the wallet hook, the service logic has no fault branches. Every fault exercises the real recovery path: a timeout, a replay, a rollback, a rejection.
+
+---
+
+## ADR-0027 — One port transport for worker and in-process use
+
+**Status:** Accepted (2026-12-02, M3)
+
+**Context.** The architecture planned two transports: one for the worker and one in-process.
+
+**Decision.** There is one `PortTransport` over any `MessagePort`-like object. In-process use (tests, tools) connects it to `serveOnPort` through a `MessageChannel`, instead of a second transport that calls the host directly.
+
+**Consequences.** Tests exercise the real structured-clone boundary and the asynchronous delivery that the worker has, including bigint money. There is one fewer implementation to keep consistent.
+
+---
+
+## ADR-0028 — Configuration version identity
+
+**Status:** Accepted (2026-12-02, M3)
+
+**Decision.**
+
+- The service identifies configuration versions by SHA-256 of canonical JSON, with object keys sorted recursively and no whitespace. Saving identical content twice yields the same version.
+- Activation is refused while any round is open.
+- The bundled configuration is seeded as the first version and is never pruned.
+
+**Consequences.** Key order in imported JSON does not create spurious versions. Note: the M2 math report records SHA-256 of the configuration's source-order JSON (`JSON.stringify`), so the report hash and the service hash of the same configuration differ. Both are stable. Aligning them requires regenerating the report; this is planned for M8, when the lab displays both.

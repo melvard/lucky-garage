@@ -11,5 +11,9 @@
   "dependencies": {
     "@lucky-garage/domain": "workspace:*",
     "@lucky-garage/math": "workspace:*"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.8",
+    "fast-check": "^4.11.0"
   }
 }

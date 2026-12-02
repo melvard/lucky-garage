@@ -104,46 +104,40 @@ type ValidatedConfig = Brand<GameConfig, "ValidatedConfig">; // only type the ma
 
 ## 5. Local service protocol
 
-```ts
-type Request =
-  | { type: "session.open"; reqId; resumeToken? }
-  | { type: "round.play"; reqId; sessionId; idempotencyKey; stake: Minor }
-  | { type: "round.complete"; reqId; sessionId; roundId }      // presentation acknowledged
-  | { type: "config.list" | "config.validate" | "config.activate"; reqId; ... }
-  | { type: "debug.fault"; reqId; fault: FaultSpec };           // disabled in embed demo mode
+Specified in [LOCAL_SERVICE_PROTOCOL.md](LOCAL_SERVICE_PROTOCOL.md). In summary:
 
-type Response = { reqId; ok: true; data } | { reqId; ok: false; error: ServiceError };
-```
-
-- Messages carry a protocol version; unknown versions are rejected.
-- Idempotency: `(sessionId, idempotencyKey)` maps to the stored response; replays return it unchanged and never debit twice.
-- One IndexedDB transaction per play covers round state and ledger entries; a failed write rolls back entirely.
-- Fault injection sits at the transport boundary: drop response, delay past timeout, duplicate, fail ledger write, corrupt config. Logic is never special-cased for faults.
+- Versioned envelopes (`protocol: 1`) over `postMessage`; requests are validated with Zod on arrival, and the client validates everything it receives.
+- Requests: `session.open`, `round.play`, `round.freeSpin`, `round.complete`, `wallet.refill`, `history.list`, `ledger.list`, `config.list|get|save|activate`, and `debug.fault|clearFaults|voidRound` (refused in embedded demo mode).
+- Idempotency: `(sessionId, idempotencyKey)` maps to the stored outcome (success or business failure). Replays return it unchanged and never debit twice (ADR-0025).
+- One storage transaction per request covers the idempotency record, session, round and ledger. A failed write rolls back entirely.
+- Free spins are played one request per spin, with the generator state persisted in the round. Wins are credited once, at settlement (ADR-0024).
+- Fault injection: transport faults in the host, storage failure in a store decorator, wallet refusal at the debit hook (ADR-0026).
+- One `PortTransport` serves both the worker and in-process use through a `MessageChannel` (ADR-0027).
 - Local isolation demonstrates an architectural boundary only. It provides none of the security guarantees of a remote server.
 
 ## 6. State machines
 
-Both are typed transition tables, `transition(state, event) → state | InvalidTransition`, recording every transition with timestamp and causing event.
+Specified in [STATE_MACHINES.md](STATE_MACHINES.md). Both are typed transition tables that throw on any pair not in the table and record every transition with its time and cause.
 
 **Service round**
 
 ```text
 CREATED → VALIDATED → DEBIT_RECORDED → OUTCOME_RECORDED → SETTLED → CLOSED
                                             └→ FEATURE_ACTIVE ⟲ (per free spin) → SETTLED
-CREATED | VALIDATED → REJECTED          (no debit made)
-DEBIT_RECORDED      → VOIDED            (debit refunded)
+CREATED | VALIDATED → REJECTED                                  (no debit made)
+DEBIT_RECORDED | OUTCOME_RECORDED | FEATURE_ACTIVE → VOIDED     (operator; stake refunded)
 ```
 
-`SETTLED` but not `CLOSED` means the client has not acknowledged presentation; recovery replays it.
+`SETTLED` but not `CLOSED` means the client has not acknowledged presentation; recovery presents it again.
 
 **Client presentation**
 
 ```text
 BOOT → LOADING_ASSETS → CONNECTING → IDLE → REQUESTING → PRESENTING → AWAITING_ACK → IDLE
-PRESENTING = spinning → stopping → wins
-CONNECTING → RECOVERING → PRESENTING        (service reports an open round)
-FEATURE_INTRO → FEATURE_SPIN (REQUESTING/PRESENTING per spin) → FEATURE_OUTRO → IDLE
-any → ERROR(recoverable | fatal)
+CONNECTING → RECOVERING → PRESENTING | FEATURE_INTRO           (service reports an open round)
+PRESENTING → FEATURE_INTRO → FEATURE_REQUESTING ⇄ FEATURE_PRESENTING → FEATURE_OUTRO → AWAITING_ACK
+REQUESTING → IDLE                                              (bet rejected, nothing to present)
+any → ERROR(recoverable | fatal); ERROR(recoverable) → CONNECTING
 ```
 
 Spin input is accepted only in `IDLE`. Animation reads the authoritative result and never alters it.

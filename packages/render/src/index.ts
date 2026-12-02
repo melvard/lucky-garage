@@ -1,8 +1,31 @@
 /**
  * @packageDocumentation
- * PixiJS game presentation: reels, rig, timeline, audio, HUD and layout.
- *
- * Milestone M0 stub: exposes only the package identity so that the
- * workspace wiring, type checking and dependency rules can be verified.
+ * PixiJS presentation of the game. Implements the client's `Presenter`;
+ * never imports `math` or `service` and never decides an outcome.
  */
-export const PACKAGE_NAME = "@lucky-garage/render" as const;
+export { GameView } from "./game-view.js";
+export type { GameViewOptions } from "./game-view.js";
+export { LOGICAL, cellCentre, computeLayout, orientationFor, toLogical } from "./layout.js";
+export type { Layout, Orientation, Rect } from "./layout.js";
+export {
+  BIG_WIN_MULTIPLE,
+  credits,
+  describeRoundEnd,
+  describeSpin,
+  symbolName,
+  winLabel,
+  winPresentation,
+} from "./presentation-rules.js";
+export type { WinPresentation } from "./presentation-rules.js";
+export {
+  NORMAL_TIMING,
+  REDUCED_MOTION_TIMING,
+  mod,
+  positionAt,
+  spinDuration,
+  travelDistance,
+  visibleSymbols,
+} from "./reel-motion.js";
+export type { SpinTiming, VisibleSymbol } from "./reel-motion.js";
+export { Timeline, TimelineCancelled, ease } from "./timeline.js";
+export type { Ease } from "./timeline.js";

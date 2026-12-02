@@ -96,3 +96,42 @@ describe("presentation state machine", () => {
     expect(machine.history[0]?.event).toBe("assetsLoaded");
   });
 });
+
+describe("displayBalance", () => {
+  const base = {
+    session: null,
+    config: null,
+    coinValue: 5,
+    lastError: null,
+  };
+  const round = (state: string) => ({ state, win: 300n }) as never;
+
+  it("holds back a settled win while the result is being revealed", async () => {
+    const { displayBalance } = await import("../src/index.js");
+    for (const state of [
+      "REQUESTING",
+      "PRESENTING",
+      "FEATURE_PRESENTING",
+      "FEATURE_OUTRO",
+      "RECOVERING",
+    ] as const) {
+      expect(
+        displayBalance({ ...base, state, balance: 1300n as never, round: round("SETTLED") }),
+      ).toBe(1000n);
+    }
+    for (const state of ["AWAITING_ACK", "IDLE"] as const) {
+      expect(
+        displayBalance({ ...base, state, balance: 1300n as never, round: round("SETTLED") }),
+      ).toBe(1300n);
+    }
+    // During a feature nothing has been credited yet.
+    expect(
+      displayBalance({
+        ...base,
+        state: "FEATURE_PRESENTING",
+        balance: 1000n as never,
+        round: round("FEATURE_ACTIVE"),
+      }),
+    ).toBe(1000n);
+  });
+});

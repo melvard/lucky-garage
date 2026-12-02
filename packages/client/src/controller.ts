@@ -341,3 +341,27 @@ export class GameController {
     if (!this.isGone()) this.snapshots.emit(this.snapshot);
   }
 }
+
+/** States in which the round's result is still being revealed. */
+const REVEALING: ReadonlySet<ControllerSnapshot["state"]> = new Set([
+  "REQUESTING",
+  "RECOVERING",
+  "PRESENTING",
+  "FEATURE_INTRO",
+  "FEATURE_REQUESTING",
+  "FEATURE_PRESENTING",
+  "FEATURE_OUTRO",
+]);
+
+/**
+ * Balance to display. The service credits a win when the round settles,
+ * which can be before the reels have stopped on screen. Showing that balance
+ * immediately would reveal the result early, so while the result is being
+ * revealed the settled win is held back; it appears with the round-end
+ * presentation (AWAITING_ACK). The authoritative balance is unchanged.
+ */
+export function displayBalance(snapshot: ControllerSnapshot): Minor | null {
+  const { balance, round, state } = snapshot;
+  if (balance === null || round === null || !REVEALING.has(state)) return balance;
+  return round.state === "SETTLED" ? ((balance - round.win) as Minor) : balance;
+}

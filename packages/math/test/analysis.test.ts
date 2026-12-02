@@ -107,7 +107,8 @@ describe("exhaustive enumeration (toy model)", () => {
     const summary = summarize(acc, toyModel.lineCount);
     expect(Math.abs(zScore(summary, toNumber(stats.round.rtp)))).toBeLessThan(3.29);
     expect(stats.round.rtp).toEqual(add3(stats.round.rtpBase, stats.round.rtpFeature));
-  });
+    // 300,000 simulated rounds: ~1 s alone, several seconds when every test file runs in parallel.
+  }, 30_000);
 
   it("round hit frequency counts base wins and free-spin awards", () => {
     const stats = exactStatistics(toyModel, base, free);

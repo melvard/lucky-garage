@@ -38,7 +38,8 @@ packages/
             fault injection, IndexedDB repositories, worker entry         → domain, math
   client/   Transport, ServiceClient, presentation state machine, events  → domain
   render/   PixiJS game: reels, rig, timeline, audio, HUD, layout         → domain, client, pixi.js
-  embed/    createGame() and <lucky-garage-game> custom element           → client, render
+  embed/    createGame() and <lucky-garage-game> custom element           → domain, client, render
+            (src/worker.ts only: → service; ADR-0029)
   tools/    React studio, lab, inspector, SVG charts                      → domain, math, client, react
   art/      SVG sources, rig/clip data, atlas and audio build scripts     → build-time only
 apps/
@@ -50,7 +51,7 @@ apps/
 Enforced rules (generated `no-restricted-imports` rules plus pnpm strict dependencies, CI-gated; ADR-0017):
 
 - `math` has no DOM, Pixi, React or IndexedDB access. Its `tsconfig` uses `lib: ["ES2023"]` without DOM types.
-- `render` and `embed` never import `math` or `service`; they reach the service only through `client`'s `Transport`.
+- `render` and `embed` never import `math`, and reach the service only through `client`'s `Transport`. The single exception is `embed/src/worker.ts`, the Web Worker entry that starts the service; it is the only file in `embed` allowed to import `service`, enforced by a per-file lint rule (ADR-0029).
 - `tools` may import `math` for analysis; round settlement still goes through `client`.
 
 ## 3. Domain model
@@ -159,30 +160,35 @@ Spin input is accepted only in `IDLE`. Animation reads the authoritative result 
 ```ts
 createGame(opts: {
   container: HTMLElement;
-  mode?: "demo" | "educational";
-  configUrl?: string;                 // bundled local path only
+  mode?: "demo" | "educational";      // educational allows fault injection (inspector)
   muted?: boolean;
-  reducedMotion?: "auto" | boolean;
-  storageNamespace?: string;          // isolates IndexedDB per instance
+  reducedMotion?: "auto" | boolean;   // auto follows prefers-reduced-motion
+  storageNamespace?: string;          // isolates the IndexedDB database and resume token
+  createWorker?: () => Worker;        // custom worker bundle location
 }): Promise<GameHandle>;
 
 interface GameHandle {
+  readonly mode; readonly muted; readonly snapshot: ControllerSnapshot;
   pause(): void; resume(): void; setMuted(muted: boolean): void;
+  spin(): Promise<boolean>;           // same rules as the button: only when idle
+  on(event: "ready" | "state" | "round" | "error" | "trace", cb): Unsubscribe;
   destroy(): Promise<void>;
-  on(event: "ready" | "round" | "error", cb: (e) => void): Unsubscribe;
 }
 ```
 
-- `<lucky-garage-game mode="demo" muted>` mounts on connect and destroys on disconnect.
-- Assets resolve relative to `import.meta.url`.
-- `destroy` terminates the worker, destroys the Pixi application and textures, closes audio, disconnects observers and clears the shadow root.
-- Iframe fallback: `apps/game` page.
+- `<lucky-garage-game mode="demo" muted storage-namespace="…" reduced-motion="auto|true|false">` mounts on connect (event `ready`, detail: the handle; or `game-error`) and destroys on disconnect. The element class is created by `defineGameElement()`, so importing the package without a DOM is safe.
+- Each instance owns a shadow root (styles cannot leak in or out), a dedicated worker, an IndexedDB database `lucky-garage:<namespace>` and a Pixi application.
+- `trace` replays the last 500 entries to a new subscriber, so an inspector attached after start-up sees the whole history.
+- The worker bundle resolves relative to `import.meta.url`; the app build emits it as a separate ES module.
+- `destroy` tears down in reverse order: controller, transport (rejecting pending requests), worker, keyboard listener, resize observer, Pixi application and textures, host element. Audio (M6) closes here too.
+- Iframe fallback: the `apps/game` page.
+- `configUrl` from the original proposal is dropped: configuration versions are managed by the service and the studio, not passed by the host page.
 
 ## 9. Dependencies
 
 | Category       | Packages                                                                                                                                             |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Runtime        | `pixi.js`, `zod`; `react`, `react-dom` in tools only                                                                                                 |
+| Runtime        | `pixi.js` (its bundled agent `skills/` are denied in pnpm permissions), `zod`; `react`, `react-dom` in tools only                                    |
 | Build-time     | `vite`, `typescript`, `sharp`, atlas packer, `subset-font`, `vite-plugin-pwa`                                                                        |
 | Dev / test     | `vitest`, `@vitest/coverage-v8`, `fast-check`, `fake-indexeddb`, `@playwright/test`, `eslint`, `typescript-eslint`, `prettier`, `zod-to-json-schema` |
 | Bundled assets | atlases, subsetted OFL fonts, synthesised or CC0 audio, `ATTRIBUTION.md`                                                                             |

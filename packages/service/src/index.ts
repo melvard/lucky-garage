@@ -37,3 +37,4 @@ export type { IndexedDbEnv } from "./store/indexeddb.js";
 export { MemoryStore } from "./store/memory.js";
 export { StorageError } from "./store/types.js";
 export type { ServiceStore, StoreTx, TxMode } from "./store/types.js";
+export { startServiceWorker } from "./worker-runtime.js";

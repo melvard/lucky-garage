@@ -9,7 +9,9 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@lucky-garage/domain": "workspace:*",
     "@lucky-garage/client": "workspace:*",
-    "@lucky-garage/render": "workspace:*"
+    "@lucky-garage/render": "workspace:*",
+    "@lucky-garage/service": "workspace:*"
   }
 }

@@ -1,8 +1,19 @@
 /**
  * @packageDocumentation
- * Embeddable game: createGame() and the <lucky-garage-game> custom element.
- *
- * Milestone M0 stub: exposes only the package identity so that the
- * workspace wiring, type checking and dependency rules can be verified.
+ * Embeddable Lucky Garage game: `createGame()` and the
+ * `<lucky-garage-game>` custom element. The composition root of the client:
+ * it starts the service worker, the transport, the controller and the view.
  */
-export const PACKAGE_NAME = "@lucky-garage/embed" as const;
+export { AccessibilityLayer } from "./accessibility.js";
+export { controlsState, stepCoinValue } from "./controls.js";
+export type { ControlsState } from "./controls.js";
+export { createGame, tokenStore } from "./create-game.js";
+export type {
+  CreateGameOptions,
+  GameEvents,
+  GameHandle,
+  GameMode,
+  TraceEntry,
+} from "./create-game.js";
+export { defineGameElement } from "./element.js";
+export type { LuckyGarageGameElement } from "./element.js";

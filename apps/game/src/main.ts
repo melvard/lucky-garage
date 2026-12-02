@@ -1,16 +1,93 @@
-import { PACKAGE_NAME } from "@lucky-garage/embed";
+import { defineGameElement } from "@lucky-garage/embed";
+import type { GameHandle, LuckyGarageGameElement, TraceEntry } from "@lucky-garage/embed";
 
 /**
- * M0 placeholder page. Proves the workspace wiring (app → embed → render →
- * client → domain) builds and is served as static files. Replaced in M4.
+ * Standalone game page, also the iframe embedding target. Query parameters:
+ * `?mode=educational` enables fault injection for the inspector (M10);
+ * `?inspector` opens the bare inspector log; `?motion=reduced|full` overrides
+ * the system reduced-motion preference.
  */
-const app = document.querySelector<HTMLElement>("#app");
-if (!app) throw new Error("Missing #app container");
+defineGameElement();
 
-const heading = document.createElement("h1");
-heading.textContent = "Lucky Garage";
+const params = new URLSearchParams(location.search);
+const container = document.querySelector<HTMLElement>("#game");
+const log = document.querySelector<HTMLOListElement>("#inspector");
+const toggle = document.querySelector<HTMLButtonElement>("#toggle-inspector");
+if (!container || !log || !toggle) throw new Error("Page markup is incomplete");
 
-const note = document.createElement("p");
-note.textContent = `Foundation build. Fictional credits only — no real money. (${PACKAGE_NAME})`;
+const element = document.createElement("lucky-garage-game") as LuckyGarageGameElement;
+element.setAttribute("mode", params.get("mode") === "educational" ? "educational" : "demo");
+const motion = params.get("motion");
+if (motion === "reduced" || motion === "full") {
+  element.setAttribute("reduced-motion", String(motion === "reduced"));
+}
+container.appendChild(element);
 
-app.replaceChildren(heading, note);
+const MAX_LINES = 300;
+const setInspector = (open: boolean): void => {
+  document.body.classList.toggle("inspecting", open);
+  toggle.setAttribute("aria-expanded", String(open));
+  toggle.textContent = open ? "Hide inspector log" : "Show inspector log";
+};
+setInspector(params.has("inspector"));
+toggle.addEventListener("click", () => {
+  setInspector(!document.body.classList.contains("inspecting"));
+});
+
+element.addEventListener("ready", (event) => {
+  const game = (event as CustomEvent<GameHandle>).detail;
+  game.on("trace", (entry) => {
+    const item = document.createElement("li");
+    item.className = entry.source;
+    item.textContent = formatTrace(entry);
+    log.appendChild(item);
+    while (log.childElementCount > MAX_LINES) log.firstElementChild?.remove();
+    log.scrollTop = log.scrollHeight;
+  });
+});
+element.addEventListener("game-error", (event) => {
+  const message = (event as CustomEvent<unknown>).detail;
+  container.textContent = `The game could not start: ${String(message)}`;
+});
+
+const json = (value: unknown): string =>
+  JSON.stringify(value, (_k, v: unknown) => (typeof v === "bigint" ? `${v.toString()}n` : v));
+
+function formatTrace(entry: TraceEntry): string {
+  const time = new Date(entry.at).toISOString().slice(11, 23);
+  switch (entry.source) {
+    case "client": {
+      const t = entry.transition;
+      return `${time} client    ${t.from} → ${t.to} (${t.event}${t.errorKind ? `, ${t.errorKind}` : ""})`;
+    }
+    case "transport": {
+      const d = entry.diagnostic;
+      switch (d.type) {
+        case "sent":
+          return `${time} request   ${d.requestType} #${d.reqId}`;
+        case "received":
+          return `${time} response  ${d.requestType} #${d.reqId} ${d.ok ? "ok" : `error ${d.error?.code ?? ""}`} ${d.latencyMs} ms`;
+        case "timeout":
+          return `${time} timeout   ${d.requestType} #${d.reqId}`;
+        case "ignored":
+          return `${time} ignored   #${d.reqId} (${d.reason})`;
+      }
+      return `${time} transport ${json(d)}`; // unreachable; keeps future diagnostic types visible
+    }
+    case "service": {
+      const e = entry.event;
+      switch (e.type) {
+        case "round.transition":
+          return `${time} service   round ${e.roundId}: ${e.from} → ${e.to} (${e.event})`;
+        case "ledger.entry":
+          return `${time} service   ledger #${e.entry.seq} ${e.entry.kind} ${e.entry.amount.toString()} → ${e.entry.balanceAfter.toString()}`;
+        case "request.handled":
+          return `${time} service   handled ${e.requestType} ${e.ok ? "ok" : (e.code ?? "error")}${e.replayed ? " (replayed)" : ""}`;
+        case "config.activated":
+          return `${time} service   config activated ${e.summary.title} v${e.summary.version} (${e.summary.hash.slice(0, 12)})`;
+        case "fault.triggered":
+          return `${time} service   fault triggered: ${e.kind}`;
+      }
+    }
+  }
+}

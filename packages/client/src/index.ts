@@ -4,7 +4,7 @@
  * retry, the presentation state machine and the headless game controller.
  * Depends only on `domain`; it never imports `math` or `service`.
  */
-export { GameController, memoryTokenStore } from "./controller.js";
+export { GameController, displayBalance, memoryTokenStore } from "./controller.js";
 export type {
   ControllerSnapshot,
   GameControllerOptions,

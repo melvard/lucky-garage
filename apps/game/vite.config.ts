@@ -7,6 +7,8 @@ export default defineConfig({
     target: "es2022",
     sourcemap: true,
   },
+  // The service worker is an ES module with code splitting (zod, math, service).
+  worker: { format: "es" },
   server: { port: 5173, strictPort: true },
   preview: { port: 4173, strictPort: true },
 });

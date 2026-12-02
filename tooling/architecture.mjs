@@ -12,14 +12,24 @@
 
 export const SCOPE = "@lucky-garage";
 
-/** @type {Readonly<Record<string, { dir: string; allow: readonly string[] }>>} */
+/**
+ * `entryAllow` grants extra dependencies to single files only. The embed
+ * package is the composition root: its worker entry (and nothing else in it)
+ * starts the service inside the Web Worker. See ADR-0029.
+ *
+ * @type {Readonly<Record<string, { dir: string; allow: readonly string[]; entryAllow?: Readonly<Record<string, readonly string[]>> }>>}
+ */
 export const WORKSPACES = Object.freeze({
   domain: { dir: "packages/domain", allow: [] },
   math: { dir: "packages/math", allow: ["domain"] },
   service: { dir: "packages/service", allow: ["domain", "math"] },
   client: { dir: "packages/client", allow: ["domain"] },
   render: { dir: "packages/render", allow: ["domain", "client"] },
-  embed: { dir: "packages/embed", allow: ["client", "render"] },
+  embed: {
+    dir: "packages/embed",
+    allow: ["domain", "client", "render"],
+    entryAllow: { "src/worker.ts": ["service"] },
+  },
   tools: { dir: "packages/tools", allow: ["domain", "math", "client"] },
   art: { dir: "packages/art", allow: [] },
   game: { dir: "apps/game", allow: ["embed"] },

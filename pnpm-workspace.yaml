@@ -3,3 +3,6 @@ packages:
   - apps/*
 allowBuilds:
   esbuild: false
+permissions:
+  pixi.js:
+    skills: false

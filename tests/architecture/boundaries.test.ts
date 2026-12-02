@@ -46,10 +46,12 @@ describe("workspace registry", () => {
 
   it.each(Object.entries(WORKSPACES))(
     "%s declares exactly its allowed workspace dependencies",
-    (name, { dir, allow }) => {
+    (name, workspace) => {
+      const { dir, allow } = workspace;
+      const extra = Object.values(workspace.entryAllow ?? {}).flat();
       const pkg = readPackageJson(dir);
       expect(pkg.name).toBe(`${SCOPE}/${name}`);
-      expect(workspaceDependencies(pkg)).toEqual([...allow].sort());
+      expect(workspaceDependencies(pkg)).toEqual([...new Set([...allow, ...extra])].sort());
     },
   );
 });
@@ -87,6 +89,14 @@ describe("ESLint boundary rules", () => {
       'export { PACKAGE_NAME } from "@lucky-garage/client/src/index";\n',
     );
     expect(errors.some((m) => m.includes("public entry point"))).toBe(true);
+  });
+
+  it("lets only the embed worker entry import the service", async () => {
+    const code = 'export { startServiceWorker } from "@lucky-garage/service";\n';
+    expect(await boundaryErrors("packages/embed/src/worker.ts", code)).toEqual([]);
+    const elsewhere = await boundaryErrors("packages/embed/src/create-game.ts", code);
+    expect(elsewhere).toHaveLength(1);
+    expect(elsewhere[0]).toContain('"embed" may not depend on "service"');
   });
 
   it("accepts render importing client", async () => {

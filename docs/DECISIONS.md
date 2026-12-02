@@ -342,3 +342,61 @@ Format: each ADR states context, decision, consequences. Status is one of Accept
 - The bundled configuration is seeded as the first version and is never pruned.
 
 **Consequences.** Key order in imported JSON does not create spurious versions. Note: the M2 math report records SHA-256 of the configuration's source-order JSON (`JSON.stringify`), so the report hash and the service hash of the same configuration differ. Both are stable. Aligning them requires regenerating the report; this is planned for M8, when the lab displays both.
+
+---
+
+## ADR-0029 — `embed` is the composition root; only its worker entry imports `service`
+
+**Status:** Accepted (2026-12-02, M4)
+
+**Context.** The service runs in a Web Worker, and something must bundle the worker's code. The architecture forbade `embed` from importing `service`. Vite only bundles workers referenced by a relative `new URL("./file", import.meta.url)`, so the worker entry has to live in the package that creates the worker.
+
+**Decision.**
+
+- `embed/src/worker.ts` calls `startServiceWorker(self, …)` from `service`. It is the only file in `embed` allowed to import `service`. `tooling/architecture.mjs` gained `entryAllow` for per-file exceptions, the generated ESLint rules and the boundary tests honour it, and a test checks that any other `embed` file importing `service` is rejected.
+- `embed` also depends on `domain`, for protocol types and credit formatting.
+- The service compiles with the DOM library instead of WebWorker, because `embed` type-checks the service sources with DOM types. The service uses only APIs common to both.
+
+**Consequences.** The game still reaches the service only through messages. The exception is one file, named in one place and checked by tests.
+
+---
+
+## ADR-0030 — The balance display holds back a settled win until the round-end presentation
+
+**Status:** Accepted (2026-12-02, M4)
+
+**Context.** A base-game round settles in the same transaction that decides it, so the play response already contains the credited balance. Showing it at once would reveal the result before the reels stop.
+
+**Decision.** `displayBalance(snapshot)` (client) subtracts a settled round's win while the result is being revealed (`REQUESTING` … `FEATURE_OUTRO`, `RECOVERING`). The win appears together with the round-end presentation in `AWAITING_ACK`. The authoritative balance is unchanged, and the Pixi HUD and the accessible text both use the display value.
+
+**Consequences.** The reels, the balance and the screen-reader announcements reveal the result at the same moment. A test plays base and feature rounds over the real boundary and checks that no snapshot shows the win early.
+
+---
+
+## ADR-0031 — Honest reel motion and win presentation
+
+**Status:** Accepted (2026-12-02, M4)
+
+**Decision.**
+
+- Reels scroll through the real configured strip, in strip order, and stop exactly on the service's stops.
+- Spin timing is the same for every outcome: a fixed duration, a fixed left-to-right stagger and no anticipation slowdown. A third scatter does not slow the reels.
+- Wins are classified relative to the stake. `none` shows nothing. A win at or below the stake is labelled "Returned …" without effects. Only a win above the stake is labelled a win, and "Big win" needs at least 10× the stake.
+- With reduced motion, spins are about 3× shorter, the banners do not fade and the big-win pulse is off.
+
+**Consequences.** The brief forbids misleading near-misses, false win celebrations and artificial urgency; these rules make that concrete and tested (`reel-motion.test.ts`, `presentation-rules.test.ts`). Anticipation effects common in commercial slots are deliberately absent.
+
+---
+
+## ADR-0032 — Vertical-slice presentation choices
+
+**Status:** Accepted (2026-12-02, M4)
+
+**Decision.**
+
+- Placeholder symbol art is drawn in code (a coloured tile with a label) and cached as textures per configuration. M5 replaces it.
+- Text uses the system font stack until the bundled fonts arrive (M5).
+- The HUD is drawn in Pixi. A DOM layer in the shadow root mirrors it: Spin and the bet buttons, hidden until focused; a polite live region with spin and round descriptions; and visible notices for retry, refill and errors. Space or Enter on the focused game spins.
+- `?motion=reduced|full` on the game page overrides the system preference, for demos and tests.
+
+**Consequences.** Keyboard and screen-reader users have the same controls as pointer users from the first slice. Retry and refill are always visible to touch users, because they are DOM elements rather than hidden mirrors.

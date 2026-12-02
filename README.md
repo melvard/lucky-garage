@@ -11,7 +11,7 @@ The platform consists of four connected products:
 | Configuration studio    | Visual editing, validation, versioning and diffing of game configurations                              |
 | Architecture inspector  | Live view of events, state machines, service requests and fictional wallet transactions                |
 
-> **Status:** M3 complete: local game service (sessions, wallet ledger, rounds, idempotency, recovery, fault injection on IndexedDB) and headless client ([protocol](docs/LOCAL_SERVICE_PROTOCOL.md), [state machines](docs/STATE_MACHINES.md)). M2: exact mathematical model (RTP 96.1684%, [report](docs/reports/lucky-garage.canonical-v1.md)). See [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status:** M4 complete: playable vertical slice (PixiJS reels with placeholder art, accessible controls, responsive layout, `createGame()` and `<lucky-garage-game>`, bare inspector log). M3: local game service ([protocol](docs/LOCAL_SERVICE_PROTOCOL.md), [state machines](docs/STATE_MACHINES.md)). M2: exact mathematical model (RTP 96.1684%, [report](docs/reports/lucky-garage.canonical-v1.md)). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Requirements
 

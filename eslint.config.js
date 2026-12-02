@@ -14,12 +14,17 @@ import { SCOPE, WORKSPACES } from "./tooling/architecture.mjs";
  */
 const names = Object.keys(WORKSPACES);
 
-/** @type {import("eslint").Linter.Config[]} */
-const boundaryConfigs = Object.entries(WORKSPACES).map(([name, { dir, allow }]) => {
+/** @returns {import("eslint").Linter.Config} */
+const boundaryRule = (
+  /** @type {string} */ name,
+  /** @type {readonly string[]} */ allow,
+  /** @type {string[]} */ files,
+  /** @type {string} */ label,
+) => {
   const forbidden = names.filter((other) => other !== name && !allow.includes(other));
   return {
-    name: `lucky-garage/boundaries/${name}`,
-    files: [`${dir}/**/*.{ts,tsx,js,mjs}`],
+    name: label,
+    files,
     rules: {
       "no-restricted-imports": [
         "error",
@@ -40,6 +45,24 @@ const boundaryConfigs = Object.entries(WORKSPACES).map(([name, { dir, allow }]) 
       ],
     },
   };
+};
+
+/** @type {import("eslint").Linter.Config[]} */
+const boundaryConfigs = Object.entries(WORKSPACES).flatMap(([name, workspace]) => {
+  const { dir, allow } = workspace;
+  const entries = Object.entries(workspace.entryAllow ?? {});
+  return [
+    boundaryRule(name, allow, [`${dir}/**/*.{ts,tsx,js,mjs}`], `lucky-garage/boundaries/${name}`),
+    // Later configs override earlier ones for the same rule: single-file exceptions.
+    ...entries.map(([file, extra]) =>
+      boundaryRule(
+        name,
+        [...allow, ...extra],
+        [`${dir}/${file}`],
+        `lucky-garage/boundaries/${name}/${file}`,
+      ),
+    ),
+  ];
 });
 
 export default defineConfig(

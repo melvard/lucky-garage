@@ -101,3 +101,15 @@ for (const view of Object.keys(tabs) as View[]) {
 }
 const initial = location.hash.slice(1);
 show(initial in tabs ? (initial as View) : "play");
+// A link or typed URL that only changes the hash does not reload the page.
+addEventListener("hashchange", () => {
+  const view = location.hash.slice(1);
+  if (view in tabs) show(view as View);
+});
+
+// Offline cache (docs/OFFLINE_BUILD.md); production builds only.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").catch((error: unknown) => {
+    console.warn("Offline cache unavailable:", error);
+  });
+}

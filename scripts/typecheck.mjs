@@ -16,7 +16,7 @@ const require = createRequire(import.meta.url);
 const tsc = require.resolve("typescript/bin/tsc");
 
 /** @type {string[]} */
-const projects = ["tsconfig.json"];
+const projects = ["tsconfig.json", "tooling/service-worker/tsconfig.json"];
 for (const root of ["packages", "apps"]) {
   if (!existsSync(root)) continue;
   for (const entry of readdirSync(root, { withFileTypes: true })) {

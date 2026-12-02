@@ -185,7 +185,7 @@ describe("laboratory model (toy configuration)", () => {
     for (const p of s.points) expect(p.lo).toBeLessThanOrEqual(p.rtp);
     a.dispose();
     b.dispose();
-  });
+  }, 30_000); // CPU-bound: about 2 s alone, slower while the whole suite runs in parallel
 
   it("cancels runs, and selecting a version cancels everything", async () => {
     const m = await lab(toyConfig());
@@ -214,7 +214,7 @@ describe("laboratory model (toy configuration)", () => {
     expect(full?.json.endsWith("\n")).toBe(true);
     expect(m.zScore()).not.toBeNull();
     m.dispose();
-  });
+  }, 30_000);
 });
 
 describe("golden: laboratory exact figures equal the committed M2 report", () => {

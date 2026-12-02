@@ -6,5 +6,6 @@
     "allowJs": true,
     "checkJs": true
   },
-  "include": ["*.ts", "*.mjs", "*.js", "tooling", "scripts", "tests", "e2e"]
+  "include": ["*.ts", "*.mjs", "*.js", "tooling", "scripts", "tests", "e2e"],
+  "exclude": ["tooling/service-worker"]
 }

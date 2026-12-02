@@ -2,10 +2,15 @@ import { defineGameElement } from "@lucky-garage/embed";
 import type { GameHandle, LuckyGarageGameElement, TraceEntry } from "@lucky-garage/embed";
 
 /**
- * Standalone game page, also the iframe embedding target. Query parameters:
- * `?mode=educational` enables fault injection for the inspector (M10);
- * `?inspector` opens the bare inspector log; `?motion=reduced|full` overrides
- * the system reduced-motion preference.
+ * Standalone game page, also the iframe embedding target
+ * (docs/PORTFOLIO_INTEGRATION.md). Query parameters:
+ * - `mode=educational` enables the service's debug requests;
+ * - `inspector` opens the bare inspector log;
+ * - `motion=reduced|full` overrides the system reduced-motion preference;
+ * - `muted` starts muted;
+ * - `ns=<name>` isolates storage (IndexedDB database and resume token);
+ * - `sw=off` skips the page's own offline cache (a host page that
+ *   precaches the game itself passes it to its iframe).
  */
 defineGameElement();
 
@@ -21,7 +26,19 @@ const motion = params.get("motion");
 if (motion === "reduced" || motion === "full") {
   element.setAttribute("reduced-motion", String(motion === "reduced"));
 }
+if (params.has("muted")) element.setAttribute("muted", "");
+const namespace = params.get("ns");
+if (namespace !== null && /^[\w-]{1,40}$/.test(namespace))
+  element.setAttribute("storage-namespace", namespace);
 container.appendChild(element);
+
+// Offline cache (docs/OFFLINE_BUILD.md). Production builds only: the dev
+// server has no service worker, and a stale one would serve old modules.
+if (import.meta.env.PROD && params.get("sw") !== "off" && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").catch((error: unknown) => {
+    console.warn("Offline cache unavailable:", error);
+  });
+}
 
 const MAX_LINES = 300;
 const setInspector = (open: boolean): void => {

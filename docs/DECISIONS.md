@@ -644,3 +644,39 @@ Format: each ADR states context, decision, consequences. Status is one of Accept
 **Decision.** After every scenario, `checkConsistency` verifies the ledger chain, the balance, the ledger effects each round's final state implies, at most one open round, and that the idle client agrees with the service. Scenario-specific expectations (timeouts, replays, ignored copies, recovered state) are checked in addition.
 
 **Consequences.** "Consistent final state" (roadmap, M9) is a defined, tested property rather than a visual impression. The same check is available on demand in the Wallet panel. It judges only rounds inside the ledger window it reads (200 entries in the inspector, 500 after a scenario).
+
+---
+
+## ADR-0055 — Handwritten service worker generated at build time
+
+**Status:** Accepted (2026-12-03, M10)
+
+**Alternatives.** (a) `vite-plugin-pwa` / Workbox, listed in the architecture proposal: a new third-party download with a large surface (runtime caching strategies, manifest generation) for a single precache. (b) **A small worker in the repository (`tooling/service-worker/sw.ts`) and a Vite plugin that appends the build's file list and content version.**
+
+**Decision.** (b). The worker's types are stripped with Node's built-in `stripTypeScriptTypes`; no compiler or library is added. It precaches every output file except source maps, serves GET requests for those URLs cache-first, and has no `skipWaiting`: a new version activates only when no page of the old one is open.
+
+**Consequences.** About 80 lines to read and test (`tests/build/offline.test.ts` runs the generated worker in a sandbox). No dependency was downloaded. A running game never mixes chunks from two builds; the price is that an update waits until its tabs are closed. `stripTypeScriptTypes` is experimental in Node 24 (documented in OFFLINE_BUILD.md).
+
+---
+
+## ADR-0056 — The embed bundle is a second entry of the game build
+
+**Status:** Accepted (2026-12-03, M10)
+
+**Alternatives.** (a) A Vite library build of `packages/embed`: library mode inlines every asset (atlases, fonts) as base64 and duplicates the worker and Pixi chunks of the page build. (b) **One application build with two entries, `index.html` and `lucky-garage.js`, sharing chunks and assets; the embed entry keeps a stable file name and its exports (`preserveEntrySignatures: "exports-only"`).**
+
+**Decision.** (b). Importing `lucky-garage.js` defines `<lucky-garage-game>` and exports `createGame` and `defineGameElement`.
+
+**Consequences.** The iframe page and the Web Component load the same files, so one cache serves both. Host pages reference a fixed name; it is served with `no-cache` (scripts/serve.mjs) while hashed chunks stay immutable. The bundle must be same-origin with the host page, because the game's module worker must be.
+
+---
+
+## ADR-0057 — A host page that caches the game passes `sw=off` to its iframe
+
+**Status:** Accepted (2026-12-03, M10)
+
+**Problem.** A service worker controls only pages under its folder. The portfolio page at `/` needs its own worker to work offline, and the game page at `/game/` registers one too, so both would cache the same 2.5 MB.
+
+**Decision.** The example's build generates one root worker that caches the host page and `game/`, and its iframe URL carries `sw=off`, which makes the game page skip its own registration. Standalone visits to the game page still register the game's worker.
+
+**Consequences.** One cache per site in the example. A host that skips the parameter still works, with a duplicate cache.

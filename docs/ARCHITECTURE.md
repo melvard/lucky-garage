@@ -192,7 +192,8 @@ interface GameHandle {
 - `destroy` tears down in reverse order: controller, transport (rejecting pending requests), worker, keyboard listener, resize observer, visibility listener, Pixi application, audio context, atlas textures, host element.
 - A hidden page (`visibilitychange`) stops autoplay; it does not restart by itself.
 - A `config.activated` event stops autoplay and makes the game adopt the new version for its next round; every round is presented with the configuration it was decided with (`round.configHash`). See [CONFIGURATION_STUDIO.md](CONFIGURATION_STUDIO.md) §7.
-- Iframe fallback: the `apps/game` page.
+- Iframe fallback: the `apps/game` page (query parameters `ns`, `muted`, `motion`, `sw`, `mode`, `inspector`).
+- Embed bundle: `lucky-garage.js`, a second entry of the game build with a stable name; importing it defines the element (ADR-0056). It must be served from the host page's origin. Integration guide: [PORTFOLIO_INTEGRATION.md](PORTFOLIO_INTEGRATION.md); offline cache and local server: [OFFLINE_BUILD.md](OFFLINE_BUILD.md) (ADR-0055, ADR-0057).
 - `configUrl` from the original proposal is dropped: configuration versions are managed by the service and the studio, not passed by the host page.
 
 ## 9. Dependencies
@@ -200,7 +201,7 @@ interface GameHandle {
 | Category       | Packages                                                                                                                                             |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Runtime        | `pixi.js` (its bundled agent `skills/` are denied in pnpm permissions), `zod`; `react`, `react-dom` in tools only                                    |
-| Build-time     | `vite`, `typescript`, `sharp`, atlas packer, `subset-font`, `vite-plugin-pwa`                                                                        |
+| Build-time     | `vite`, `typescript`, `sharp`, atlas packer, `subset-font`; service worker handwritten (ADR-0055)                                                    |
 | Dev / test     | `vitest`, `@vitest/coverage-v8`, `fast-check`, `fake-indexeddb`, `@playwright/test`, `eslint`, `typescript-eslint`, `prettier`, `zod-to-json-schema` |
 | Bundled assets | atlases, subsetted OFL fonts, synthesised or CC0 audio, `ATTRIBUTION.md`                                                                             |
 

@@ -3,6 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 const PORT = 4173;
 /** Platform page (game + studio), used by e2e/studio.spec.ts. */
 export const PLATFORM_PORT = 4174;
+/** Portfolio example (both embeds, offline cache), used by e2e/portfolio.spec.ts. */
+export const PORTFOLIO_PORT = 8080;
 
 export default defineConfig({
   testDir: "e2e",
@@ -29,6 +31,12 @@ export default defineConfig({
       command:
         "pnpm --filter @lucky-garage/platform build && pnpm --filter @lucky-garage/platform preview",
       url: `http://localhost:${PLATFORM_PORT}`,
+      reuseExistingServer: !process.env["CI"],
+      timeout: 120_000,
+    },
+    {
+      command: `pnpm build:portfolio && node scripts/serve.mjs --port ${String(PORTFOLIO_PORT)} --isolate`,
+      url: `http://localhost:${String(PORTFOLIO_PORT)}`,
       reuseExistingServer: !process.env["CI"],
       timeout: 120_000,
     },

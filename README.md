@@ -11,7 +11,7 @@ The platform consists of four connected products:
 | Configuration studio    | Visual editing, validation, versioning and diffing of game configurations                              |
 | Architecture inspector  | Live view of events, state machines, service requests and fictional wallet transactions                |
 
-> **Status:** M9 complete: [architecture inspector](docs/ARCHITECTURE_INSPECTOR.md) beside the live game on the platform page (Inspector tab): event timeline, request/response log, client and service state machines, round inspector, wallet ledger with a consistency check, configuration, performance, and nine fault and recovery scenarios (interrupted and slow responses, duplicate request and response, failed transaction, refused debit, refresh mid-round, session restore, invalid configuration). M8: [mathematical laboratory](docs/MATHEMATICAL_LABORATORY.md) on the platform page (Lab tab): exact enumeration on a worker pool (~5 s), RTP breakdown, distributions, window inspector, free-spin Markov view, Monte Carlo up to 10⁸ rounds with convergence and confidence intervals, formula panels, report export. M7: [configuration studio](docs/CONFIGURATION_STUDIO.md) on the platform page (`pnpm platform`): bounded editors with parameter metadata, validation, exact RTP report, save/activate, history, diff, import/export. M6: presentation ([Sprocket the mascot on an in-house bone rig, symbol animation, effects, synthesised audio, turbo, bounded autoplay](docs/PRESENTATION.md)). M5: original art pipeline (SVG sources → deterministic atlases, bundled OFL fonts; [rendering pipeline](docs/RENDERING_PIPELINE.md), [attribution](ATTRIBUTION.md)). M4: playable vertical slice (PixiJS reels, accessible controls, responsive layout, `createGame()` and `<lucky-garage-game>`, bare inspector log). M3: local game service ([protocol](docs/LOCAL_SERVICE_PROTOCOL.md), [state machines](docs/STATE_MACHINES.md)). M2: exact mathematical model (RTP 96.1684%, [report](docs/reports/lucky-garage.canonical-v1.md)). See [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status:** M10 complete: [portfolio integration](docs/PORTFOLIO_INTEGRATION.md): embed bundle `lucky-garage.js` and iframe page from one build, a plain HTML example page that embeds both (`pnpm build:portfolio && pnpm serve`), a handwritten service worker for [offline use after the first visit](docs/OFFLINE_BUILD.md), and a one-command local server. M9: [architecture inspector](docs/ARCHITECTURE_INSPECTOR.md) beside the live game on the platform page (Inspector tab): event timeline, request/response log, client and service state machines, round inspector, wallet ledger with a consistency check, configuration, performance, and nine fault and recovery scenarios (interrupted and slow responses, duplicate request and response, failed transaction, refused debit, refresh mid-round, session restore, invalid configuration). M8: [mathematical laboratory](docs/MATHEMATICAL_LABORATORY.md) on the platform page (Lab tab): exact enumeration on a worker pool (~5 s), RTP breakdown, distributions, window inspector, free-spin Markov view, Monte Carlo up to 10⁸ rounds with convergence and confidence intervals, formula panels, report export. M7: [configuration studio](docs/CONFIGURATION_STUDIO.md) on the platform page (`pnpm platform`): bounded editors with parameter metadata, validation, exact RTP report, save/activate, history, diff, import/export. M6: presentation ([Sprocket the mascot on an in-house bone rig, symbol animation, effects, synthesised audio, turbo, bounded autoplay](docs/PRESENTATION.md)). M5: original art pipeline (SVG sources → deterministic atlases, bundled OFL fonts; [rendering pipeline](docs/RENDERING_PIPELINE.md), [attribution](ATTRIBUTION.md)). M4: playable vertical slice (PixiJS reels, accessible controls, responsive layout, `createGame()` and `<lucky-garage-game>`, bare inspector log). M3: local game service ([protocol](docs/LOCAL_SERVICE_PROTOCOL.md), [state machines](docs/STATE_MACHINES.md)). M2: exact mathematical model (RTP 96.1684%, [report](docs/reports/lucky-garage.canonical-v1.md)). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Requirements
 
@@ -44,8 +44,11 @@ packages/
   tools/    React studio, laboratory and inspector
   art/      original art sources and asset build scripts
 apps/
-  game/     standalone game page and iframe target
-tooling/    architecture boundary map
+  game/     standalone game page, iframe target and embed bundle
+  platform/ game with inspector, studio and laboratory
+  portfolio-example/  plain HTML host page embedding the built game
+tooling/    architecture boundary map, offline build plugin and service worker
+scripts/    type-check runner, local server, portfolio build
 tests/      cross-package architecture tests
 e2e/        Playwright tests
 docs/       specification, architecture, decisions and roadmap
@@ -62,6 +65,7 @@ Allowed dependencies between packages are defined once in [`tooling/architecture
 - [Game rules](docs/GAME_RULES.md) and [mathematical model](docs/MATHEMATICAL_MODEL.md)
 - [Local service protocol](docs/LOCAL_SERVICE_PROTOCOL.md) and [state machines](docs/STATE_MACHINES.md)
 - [Configuration studio](docs/CONFIGURATION_STUDIO.md), [mathematical laboratory](docs/MATHEMATICAL_LABORATORY.md) and [architecture inspector](docs/ARCHITECTURE_INSPECTOR.md)
+- [Portfolio integration](docs/PORTFOLIO_INTEGRATION.md) and [offline build](docs/OFFLINE_BUILD.md)
 
 ## Responsible design
 

@@ -99,8 +99,14 @@ export default defineConfig(
   {
     name: "lucky-garage/node-tooling",
     files: ["*.{js,mjs,ts}", "scripts/**", "tooling/**", "tests/**", "e2e/**"],
+    ignores: ["tooling/service-worker/**"],
     languageOptions: { globals: globals.node },
     rules: { "no-console": "off" },
+  },
+  {
+    name: "lucky-garage/browser-scripts",
+    files: ["apps/portfolio-example/*.js"],
+    languageOptions: { globals: globals.browser },
   },
   {
     // Tests build deliberately malformed inputs (e.g. invalid configs), which

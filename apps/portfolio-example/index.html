@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Example portfolio page — Lucky Garage embedded</title>
+    <link rel="stylesheet" href="styles.css" />
+    <!-- The embed bundle: defines <lucky-garage-game>. Same origin as this page. -->
+    <script type="module" src="game/lucky-garage.js"></script>
+    <script type="module" src="main.js"></script>
+  </head>
+  <body>
+    <header>
+      <p class="eyebrow">Example portfolio page</p>
+      <h1>Lucky Garage, embedded</h1>
+      <p class="lede">
+        A static HTML page with no build step of its own. It embeds the game twice: as a Web
+        Component and as an iframe. Both run entirely in this browser.
+      </p>
+      <p class="notice">
+        Fictional credits only. There is no real money, nothing to buy and nothing to win.
+      </p>
+    </header>
+
+    <main>
+      <section aria-labelledby="wc-title">
+        <h2 id="wc-title">Web Component</h2>
+        <p>
+          <code>&lt;lucky-garage-game&gt;</code> mounts into a shadow root, so its styles stay
+          inside it. The page talks to it through attributes and the handle it receives in the
+          <code>ready</code> event.
+        </p>
+        <div class="frame" id="wc-frame">
+          <lucky-garage-game id="wc-game" storage-namespace="portfolio" muted></lucky-garage-game>
+        </div>
+        <div class="controls" role="group" aria-label="Host page controls">
+          <button type="button" id="wc-mute" aria-pressed="true">Sound off</button>
+          <button type="button" id="wc-mount">Remove the game</button>
+        </div>
+        <h3>What the host page sees</h3>
+        <ol id="wc-events" class="events" aria-live="polite"></ol>
+      </section>
+
+      <section aria-labelledby="iframe-title">
+        <h2 id="iframe-title">Iframe</h2>
+        <p>
+          The same build's standalone page in an iframe: one line of HTML, no script on the host
+          page. Its own storage namespace keeps it apart from the game above.
+        </p>
+        <div class="frame">
+          <iframe
+            src="game/index.html?ns=portfolio-iframe&amp;muted&amp;sw=off"
+            title="Lucky Garage (iframe)"
+            loading="lazy"
+          ></iframe>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        Lucky Garage is a software engineering demonstration. Outcomes come from a seeded
+        pseudo-random generator in a local service; nothing leaves this browser.
+      </p>
+    </footer>
+  </body>
+</html>

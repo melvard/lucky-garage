@@ -1,0 +1,11 @@
+{
+  "name": "@lucky-garage/portfolio-example",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Plain static HTML host page that embeds the built game as a Web Component and as an iframe.",
+  "type": "module",
+  "scripts": {
+    "build": "node ../../scripts/build-portfolio.mjs",
+    "serve": "node ../../scripts/serve.mjs dist"
+  }
+}

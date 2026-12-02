@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Lucky Garage — engineering platform</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #fbf4e4;
+        color: #1d1a16;
+        font:
+          14px/1.45 system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+      }
+      .bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 16px;
+        padding: 8px 16px;
+        background: #1d1a16;
+        color: #fbf4e4;
+      }
+      .bar h1 {
+        font-size: 16px;
+        margin: 0 12px 0 0;
+      }
+      .bar nav {
+        display: flex;
+        gap: 4px;
+      }
+      .bar button {
+        font: inherit;
+        color: #fbf4e4;
+        background: transparent;
+        border: 1.5px solid #6b5f4d;
+        border-radius: 6px;
+        padding: 6px 14px;
+        cursor: pointer;
+        min-height: 36px;
+      }
+      .bar button[aria-selected="true"] {
+        background: #c8402e;
+        border-color: #c8402e;
+      }
+      .bar button:focus-visible {
+        outline: 3px solid #f1c40f;
+        outline-offset: 2px;
+      }
+      .bar .note {
+        margin-left: auto;
+        font-size: 12px;
+        color: #d8cbb0;
+      }
+      .view {
+        flex: 1 1 auto;
+        min-height: 0;
+      }
+      .view[hidden] {
+        display: none !important;
+      }
+      #play {
+        background: #2b231c;
+        display: flex;
+      }
+      #game {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+      #studio {
+        overflow: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="bar">
+      <h1>Lucky Garage</h1>
+      <nav role="tablist" aria-label="Platform">
+        <button id="tab-play" role="tab" aria-selected="true" aria-controls="play">Play</button>
+        <button id="tab-studio" role="tab" aria-selected="false" aria-controls="studio">
+          Studio
+        </button>
+      </nav>
+      <span class="note">Fictional credits only — no real money. Runs entirely in this page.</span>
+    </header>
+    <section id="play" class="view" role="tabpanel" aria-labelledby="tab-play">
+      <div id="game"></div>
+    </section>
+    <section id="studio" class="view" role="tabpanel" aria-labelledby="tab-studio" hidden></section>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

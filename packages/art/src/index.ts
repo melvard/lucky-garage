@@ -46,6 +46,11 @@ export function symbolFrame(symbolId: string): AtlasFrame | undefined {
   return frames[`symbol/${symbolId}`];
 }
 
+/** Symbol ids that have authored art; the studio refuses configurations using others. */
+export const SYMBOL_IDS: readonly string[] = Object.keys(MANIFEST.atlas.frames)
+  .filter((id) => id.startsWith("symbol/"))
+  .map((id) => id.slice("symbol/".length));
+
 /**
  * Bundled font subsets (SIL OFL 1.1, renamed per the licence's Reserved Font
  * Name rule; see ATTRIBUTION.md). Family names are prefixed so they cannot

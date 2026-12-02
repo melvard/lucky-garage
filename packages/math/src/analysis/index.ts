@@ -30,3 +30,5 @@ export {
   zScore,
 } from "./monte-carlo.js";
 export type { MonteCarloAccumulator, MonteCarloSummary, MonteCarloTables } from "./monte-carlo.js";
+export { analyticRound } from "./analytic-round.js";
+export type { AnalyticRound } from "./analytic-round.js";

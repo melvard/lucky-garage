@@ -65,6 +65,12 @@ export interface GameHandle {
   /** Starts autoplay for 1…50 rounds; resolves with the stop reason, or null if refused. */
   startAutoplay(count: number): Promise<AutoplayStopReason | null>;
   stopAutoplay(): void;
+  /**
+   * The service client, for the studio and inspector of the platform page:
+   * the same worker and storage as the game. Null in `demo` mode, so an
+   * embedded portfolio game exposes no configuration access to its host.
+   */
+  readonly service: ServiceClient | null;
   /** Spins once if the game is idle (same rules as the button). */
   spin(): Promise<boolean>;
   readonly snapshot: ControllerSnapshot;
@@ -255,6 +261,7 @@ export async function createGame(options: CreateGameOptions): Promise<GameHandle
   });
   transport.events.subscribe((event) => {
     emit("trace", { source: "service", at: Date.now(), event });
+    if (event.type === "config.activated") active.configActivated(event.summary.hash);
   });
 
   // ── Keyboard: Space / Enter spins when focus is inside the game ──────────
@@ -298,6 +305,7 @@ export async function createGame(options: CreateGameOptions): Promise<GameHandle
   let destroyed = false;
   return {
     mode,
+    service: mode === "educational" ? client : null,
     get muted() {
       return view.muted;
     },

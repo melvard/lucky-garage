@@ -1,8 +1,7 @@
 /**
  * @packageDocumentation
  * React configuration studio, mathematical laboratory and architecture inspector.
- *
- * Milestone M0 stub: exposes only the package identity so that the
- * workspace wiring, type checking and dependency rules can be verified.
+ * The studio's logic (`./studio`) is plain TypeScript; React only renders it.
  */
 export const PACKAGE_NAME = "@lucky-garage/tools" as const;
+export * from "./studio/index.js";

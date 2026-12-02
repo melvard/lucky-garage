@@ -29,3 +29,5 @@ export {
 export type { SpinTiming, VisibleSymbol } from "./reel-motion.js";
 export { Timeline, TimelineCancelled, ease } from "./timeline.js";
 export type { Ease } from "./timeline.js";
+/** Symbol ids the game can draw (re-exported from the art manifest). */
+export { SYMBOL_IDS as ART_SYMBOL_IDS } from "@lucky-garage/art";

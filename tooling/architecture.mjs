@@ -33,4 +33,5 @@ export const WORKSPACES = Object.freeze({
   tools: { dir: "packages/tools", allow: ["domain", "math", "client"] },
   art: { dir: "packages/art", allow: [] },
   game: { dir: "apps/game", allow: ["embed"] },
+  platform: { dir: "apps/platform", allow: ["embed", "tools"] },
 });

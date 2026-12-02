@@ -10,6 +10,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter @lucky-garage/game dev",
+    "platform": "pnpm --filter @lucky-garage/platform dev",
     "build": "pnpm --filter @lucky-garage/game build",
     "lint": "node --max-old-space-size=4096 node_modules/eslint/bin/eslint.js . --max-warnings=0",
     "typecheck": "node scripts/typecheck.mjs",
@@ -30,6 +31,7 @@
     "@lucky-garage/domain": "workspace:*",
     "@lucky-garage/math": "workspace:*",
     "@lucky-garage/service": "workspace:*",
+    "@lucky-garage/tools": "workspace:*",
     "@playwright/test": "^1.60.0",
     "@types/node": "^24.0.0",
     "@vitest/coverage-v8": "^5.1.2",

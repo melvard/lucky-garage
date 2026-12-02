@@ -9,8 +9,15 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@lucky-garage/client": "workspace:*",
     "@lucky-garage/domain": "workspace:*",
     "@lucky-garage/math": "workspace:*",
-    "@lucky-garage/client": "workspace:*"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "fast-check": "^4.11.0"
   }
 }

@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 4173;
+/** Platform page (game + studio), used by e2e/studio.spec.ts. */
+export const PLATFORM_PORT = 4174;
 
 export default defineConfig({
   testDir: "e2e",
@@ -16,10 +18,19 @@ export default defineConfig({
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["Pixel 7"] } },
   ],
-  webServer: {
-    command: "pnpm --filter @lucky-garage/game build && pnpm --filter @lucky-garage/game preview",
-    url: `http://localhost:${PORT}`,
-    reuseExistingServer: !process.env["CI"],
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      command: "pnpm --filter @lucky-garage/game build && pnpm --filter @lucky-garage/game preview",
+      url: `http://localhost:${PORT}`,
+      reuseExistingServer: !process.env["CI"],
+      timeout: 120_000,
+    },
+    {
+      command:
+        "pnpm --filter @lucky-garage/platform build && pnpm --filter @lucky-garage/platform preview",
+      url: `http://localhost:${PLATFORM_PORT}`,
+      reuseExistingServer: !process.env["CI"],
+      timeout: 120_000,
+    },
+  ],
 });

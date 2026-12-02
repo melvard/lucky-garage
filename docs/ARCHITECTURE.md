@@ -44,7 +44,7 @@ packages/
   art/      SVG sources, atlas build, generated atlases and fonts         → (none; runtime entry is data only, ADR-0033)
 apps/
   game/                standalone and iframe page                         → embed
-  platform/            game + studio + lab + inspector                    → embed, tools
+  platform/            game + studio (M7); lab and inspector from M8–M9   → embed, tools
   portfolio-example/   plain HTML host page using the built embed bundle
 ```
 
@@ -177,6 +177,7 @@ interface GameHandle {
   spin(): Promise<boolean>;           // same rules as the button: only when idle, not during autoplay
   startAutoplay(count: number): Promise<AutoplayStopReason | null>; // 1…50; null if refused
   stopAutoplay(): void;
+  readonly service: ServiceClient | null; // educational mode only: for the platform's tools
   on(event: "ready" | "state" | "round" | "error" | "trace", cb): Unsubscribe;
   destroy(): Promise<void>;
 }
@@ -188,6 +189,7 @@ interface GameHandle {
 - The worker bundle resolves relative to `import.meta.url`; the app build emits it as a separate ES module.
 - `destroy` tears down in reverse order: controller, transport (rejecting pending requests), worker, keyboard listener, resize observer, visibility listener, Pixi application, audio context, atlas textures, host element.
 - A hidden page (`visibilitychange`) stops autoplay; it does not restart by itself.
+- A `config.activated` event stops autoplay and makes the game adopt the new version for its next round; every round is presented with the configuration it was decided with (`round.configHash`). See [CONFIGURATION_STUDIO.md](CONFIGURATION_STUDIO.md) §7.
 - Iframe fallback: the `apps/game` page.
 - `configUrl` from the original proposal is dropped: configuration versions are managed by the service and the studio, not passed by the host page.
 

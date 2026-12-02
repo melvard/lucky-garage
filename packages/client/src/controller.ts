@@ -47,7 +47,7 @@ export const MAX_AUTOPLAY = 50;
  * and when the game is paused (hidden page); it never restarts by itself.
  */
 export type AutoplayStopReason =
-  "completed" | "player" | "feature" | "rejected" | "error" | "paused";
+  "completed" | "player" | "feature" | "rejected" | "error" | "paused" | "config";
 
 export interface AutoplayState {
   readonly total: number;
@@ -119,6 +119,8 @@ export class GameController {
   private readonly autoplayDelayMs: number;
   private readonly sleep: (ms: number) => Promise<void>;
   private destroyed = false;
+  /** A configuration that became active while a round was in progress. */
+  private pendingConfigHash: string | null = null;
 
   constructor(options: GameControllerOptions) {
     this.client = options.client;
@@ -233,9 +235,50 @@ export class GameController {
     this.publish();
   }
 
+  /**
+   * The service reports that another configuration became active (studio).
+   * Autoplay stops, so a run never continues under different rules. When
+   * idle the new configuration is adopted at once; otherwise before the next
+   * round. A round in progress keeps the configuration it was decided with.
+   */
+  configActivated(hash: string): void {
+    this.stopAutoplay("config");
+    if (this.config?.summary.hash === hash) return;
+    this.pendingConfigHash = hash;
+    if (this.machine.state === "IDLE") void this.adoptConfig(hash);
+  }
+
+  /** Loads and adopts a configuration version by hash; false if it could not be loaded. */
+  private async adoptConfig(hash: string): Promise<boolean> {
+    if (this.config?.summary.hash === hash) {
+      if (this.pendingConfigHash === hash) this.pendingConfigHash = null;
+      return true;
+    }
+    let snapshot: ConfigSnapshot;
+    try {
+      snapshot = await this.client.configGet(hash);
+    } catch {
+      return false;
+    }
+    if (this.isGone()) return false;
+    this.config = snapshot;
+    if (this.pendingConfigHash === hash) this.pendingConfigHash = null;
+    const values = snapshot.config.stake.coinValues;
+    if (this.coinValue === null || !values.includes(this.coinValue)) {
+      this.coinValue = snapshot.config.stake.defaultCoinValue;
+    }
+    this.publish();
+    return true;
+  }
+
   private async playRound(): Promise<boolean> {
     if (!this.machine.can("spin") || this.session === null || this.coinValue === null) {
       return false;
+    }
+    if (this.pendingConfigHash !== null) {
+      await this.adoptConfig(this.pendingConfigHash);
+      // adoptConfig keeps coinValue set (falls back to the new default).
+      if (this.isGone() || !this.machine.can("spin")) return false;
     }
     this.lastError = null;
     this.machine.send("spin");
@@ -251,6 +294,18 @@ export class GameController {
         return true;
       }
       this.fail(error, "recoverable");
+      return true;
+    }
+    // The service decides with the configuration active at that moment; the
+    // presentation must use the same one (strips, paytable) to show it.
+    if (
+      round.configHash !== this.config?.summary.hash &&
+      !(await this.adoptConfig(round.configHash))
+    ) {
+      this.fail(
+        new ServiceError("CONFIG_NOT_FOUND", `Cannot load configuration ${round.configHash}`),
+        "recoverable",
+      );
       return true;
     }
     this.round = round;

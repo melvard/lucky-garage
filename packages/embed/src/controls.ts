@@ -44,6 +44,7 @@ export const AUTOPLAY_STOP_TEXT: Readonly<Record<AutoplayStopReason, string>> = 
   rejected: "Autoplay stopped: the bet was not accepted.",
   error: "Autoplay stopped because of an error.",
   paused: "Autoplay stopped because the game was hidden.",
+  config: "Autoplay stopped: the game configuration changed.",
 };
 
 export function controlsState(

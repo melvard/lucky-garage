@@ -1,0 +1,19 @@
+{
+  "name": "@lucky-garage/platform",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Engineering platform page: the game (educational mode) with the configuration studio; lab and inspector follow in M8–M9.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@lucky-garage/embed": "workspace:*",
+    "@lucky-garage/tools": "workspace:*"
+  },
+  "devDependencies": {
+    "vite": "^8.0.0"
+  }
+}

@@ -490,3 +490,57 @@ Format: each ADR states context, decision, consequences. Status is one of Accept
 **Decision.** Autoplay lives in `GameController`, not the renderer: 1…50 rounds, each an ordinary round through the same service calls and presentation. It stops after a feature round, on a refused bet, on any error, on a hidden page or `pause()`, and when the player stops it; it never restarts by itself and offers no loss or win limits to configure (there is nothing to optimise for in a fictional-credit demo). Manual spins are refused while it runs.
 
 **Consequences.** Stop conditions are tested across the real service boundary. The UI exposes one fixed run length (10); the API allows 1…50.
+
+---
+
+## ADR-0041 — The studio's math report uses Wald's identity, not enumeration
+
+**Status:** Accepted (2026-12-02, M7)
+
+**Context.** The specification requires a recomputed math report before activation. Exhaustive enumeration takes about 17 s for the canonical strips (36⁵ stop vectors) and grows with the fifth power of strip length (120⁵ ≈ 2.5 × 10¹⁰ at the limit), so it cannot run on every edit.
+
+**Decision.** The studio reports RTP from `analyticRound`: analytic base and free-spin expectations, and E[N_a] from the feature Markov chain, combined by Wald's identity. Exact rationals, about 0.3 s, in a Web Worker, debounced, stale results discarded.
+
+**Consequences.** Exact RTP on every edit at any strip length, cross-checked against enumeration in tests. Variance, hit frequency and distributions are not in the studio report; the laboratory (M8) computes them with enumeration on a worker pool.
+
+---
+
+## ADR-0042 — Headless studio model; React only renders
+
+**Status:** Accepted (2026-12-02, M7)
+
+**Decision.** All studio behaviour (draft edits, validation, report scheduling, gates, save/activate, diff, import/export) lives in plain TypeScript (`StudioModel` and pure modules). React components read it through `useSyncExternalStore` and call its methods.
+
+**Consequences.** The workflow is tested against the real service and game controller without a DOM; views get server-render smoke tests only. No DOM test library is added. Browser interaction is covered by the e2e spec.
+
+---
+
+## ADR-0043 — The platform's tools share the game's service client
+
+**Status:** Accepted (2026-12-02, M7)
+
+**Alternatives.** (a) A second worker for the tools: two services on one IndexedDB database would race. (b) The tools import `service` directly: breaks the boundary that only the worker entry starts the service. (c) **`GameHandle.service`**: the game's `ServiceClient`.
+
+**Decision.** (c), available only in `educational` mode; `demo` (the embeddable portfolio game) returns null, so a host page gets no configuration access. One worker, one wallet, one configuration store.
+
+**Consequences.** The studio and the game see the same state, and activation events reach the game directly. The inspector (M9) will use the same handle.
+
+---
+
+## ADR-0044 — The game adopts an activated configuration by hash
+
+**Status:** Accepted (2026-12-02, M7)
+
+**Decision.** On `config.activated` the controller stops autoplay (reason `config`) and, when idle, loads the version with `config.get`. Before presenting any round it checks `round.configHash` against its configuration and loads that version if they differ, so a round is always shown with the strips and paytable it was decided with.
+
+**Consequences.** No session reopen is needed; the coin value falls back to the new default if it is no longer offered. Activation is refused while a round is open (service rule), so a round never changes configuration mid-way.
+
+---
+
+## ADR-0045 — The symbol set is fixed in the studio
+
+**Status:** Accepted (2026-12-02, M7)
+
+**Decision.** Symbol ids and kinds cannot be added, removed or changed in the studio; names, tiers and descriptions can. Imported configurations with symbols that have no artwork are refused (`studio.symbol-without-art`; the platform passes the art manifest's ids).
+
+**Consequences.** Every activatable configuration can be drawn. New symbols remain a code change (art plus configuration), which matches how real studios add them.

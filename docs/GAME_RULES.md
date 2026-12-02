@@ -91,4 +91,5 @@ Scatter pays are multiples of the **total bet**, anywhere in the window:
 - Reel animations never show a different result from the decided outcome, and there are no staged "near misses".
 - If a round is interrupted (for example by closing the page), it is restored and completed exactly as decided when the game is opened again.
 - Animation, sound and timing never depend on the outcome: every spin takes the same time at a given pace, there is no slowdown or sound that builds suspense, a spin without a win is silent and uncelebrated, and a win that does not exceed the stake gets a neutral acknowledgement, not a celebration.
+- A configuration change made in the studio applies from the next round. It cannot be activated while a round is open, so a round in progress always finishes under the rules it started with, and autoplay stops when the configuration changes.
 - Turbo shortens every animation by the same fixed amounts. Autoplay is limited to 50 rounds per run, stops after any round with free spins, when a bet is refused, on any error and when the game is hidden, and must be restarted by the player.

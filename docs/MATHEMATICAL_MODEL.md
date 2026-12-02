@@ -467,6 +467,17 @@ E[W²] = (1/N) Σ_k [ ΣW_b,k² + 2 · ΣW_b,k · E[F_{a_k}] + n_k · E[F_{a_k}�
 
 See [exact.ts](../packages/math/src/analysis/exact.ts).
 
+### RTP without enumeration (studio)
+
+RTP alone needs no joint distribution. The number of free spins played, _N_a_, is a stopping time for the i.i.d. sequence of free spins (whether spin _i + 1_ is played depends only on spins _1…i_), so by Wald's identity
+
+```text
+E[F_a] = E[N_a] · E[free spin win]
+E[W]   = E[base spin] + Σ_k P(K = k) · E[F_{a_k}],      RTP = E[W] / B
+```
+
+_E[N_a]_ is the Markov chain above with _w = 1_ and the free-mode scatter classes from the analytic convolution; _E[base spin]_ and _E[free spin win]_ come from Method 2. This takes about 0.3 s regardless of strip length, so the configuration studio recomputes it on every edit. It agrees exactly with the enumeration (tested on the toy model and against the committed canonical report). It does not give variance or hit frequency. See [analytic-round.ts](../packages/math/src/analysis/analytic-round.ts).
+
 ### Method 3: Monte Carlo (estimate)
 
 With _N_ simulated rounds, sample mean _x̄_ and sample standard deviation _s_ of _W/B_:

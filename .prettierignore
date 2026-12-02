@@ -6,3 +6,4 @@ test-results/
 packages/domain/src/config/*.json
 docs/reports/
 packages/art/generated/
+packages/art/rive/sparky/parts/

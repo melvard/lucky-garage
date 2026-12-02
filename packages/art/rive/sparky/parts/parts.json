@@ -1,0 +1,286 @@
+{
+  "scale": "1.5x the full-body reference (source/reference.jpg)",
+  "parts": {
+    "head": {
+      "file": "head.png",
+      "width": 424,
+      "height": 648
+    },
+    "cap": {
+      "file": "cap.png",
+      "width": 213,
+      "height": 263
+    },
+    "bandana-band": {
+      "file": "bandana-band.png",
+      "width": 389,
+      "height": 207
+    },
+    "bandana-knot": {
+      "file": "bandana-knot.png",
+      "width": 256,
+      "height": 200
+    },
+    "body": {
+      "file": "body.png",
+      "width": 491,
+      "height": 670
+    },
+    "eye-white": {
+      "file": "eye-white.png",
+      "width": 104,
+      "height": 167
+    },
+    "pupil": {
+      "file": "pupil.png",
+      "width": 88,
+      "height": 140
+    },
+    "brow": {
+      "file": "brow.png",
+      "width": 120,
+      "height": 53
+    },
+    "mouth-smile": {
+      "file": "mouth-smile.png",
+      "width": 269,
+      "height": 123
+    },
+    "mouth-smug": {
+      "file": "mouth-smug.png",
+      "width": 244,
+      "height": 128
+    },
+    "mouth-laugh": {
+      "file": "mouth-laugh.png",
+      "width": 269,
+      "height": 202
+    },
+    "mouth-o": {
+      "file": "mouth-o.png",
+      "width": 96,
+      "height": 133
+    },
+    "mouth-sheepish": {
+      "file": "mouth-sheepish.png",
+      "width": 257,
+      "height": 80
+    },
+    "mouth-determined": {
+      "file": "mouth-determined.png",
+      "width": 277,
+      "height": 138
+    },
+    "glove-open": {
+      "file": "glove-open.png",
+      "width": 335,
+      "height": 401
+    },
+    "glove-fist": {
+      "file": "glove-fist.png",
+      "width": 271,
+      "height": 337
+    },
+    "glove-point": {
+      "file": "glove-point.png",
+      "width": 250,
+      "height": 419
+    },
+    "glove-thumbs-up": {
+      "file": "glove-thumbs-up.png",
+      "width": 330,
+      "height": 346
+    },
+    "glove-relaxed": {
+      "file": "glove-relaxed.png",
+      "width": 267,
+      "height": 400
+    },
+    "bolt": {
+      "file": "bolt.png",
+      "width": 234,
+      "height": 376
+    },
+    "dust": {
+      "file": "dust.png",
+      "width": 279,
+      "height": 252
+    },
+    "spark-burst": {
+      "file": "spark-burst.png",
+      "width": 393,
+      "height": 395
+    },
+    "shoe-l": {
+      "file": "shoe-l.png",
+      "width": 413,
+      "height": 325
+    },
+    "shoe-r": {
+      "file": "shoe-r.png",
+      "width": 430,
+      "height": 327
+    },
+    "eye": {
+      "file": "eye.png",
+      "width": 79,
+      "height": 194
+    }
+  },
+  "rest": [
+    {
+      "part": "shoe-l",
+      "centre": [
+        225,
+        1598
+      ],
+      "flipX": false
+    },
+    {
+      "part": "shoe-r",
+      "centre": [
+        660,
+        1598
+      ],
+      "flipX": false
+    },
+    {
+      "part": "body",
+      "centre": [
+        441,
+        915
+      ],
+      "flipX": false
+    },
+    {
+      "part": "glove-relaxed",
+      "centre": [
+        150,
+        1155
+      ],
+      "flipX": false
+    },
+    {
+      "part": "glove-relaxed",
+      "centre": [
+        735,
+        1155
+      ],
+      "flipX": true
+    },
+    {
+      "part": "cap",
+      "centre": [
+        441,
+        108
+      ],
+      "flipX": false
+    },
+    {
+      "part": "head",
+      "centre": [
+        441,
+        435
+      ],
+      "flipX": false
+    },
+    {
+      "part": "eye",
+      "centre": [
+        402,
+        453
+      ],
+      "flipX": false
+    },
+    {
+      "part": "eye",
+      "centre": [
+        498,
+        453
+      ],
+      "flipX": false
+    },
+    {
+      "part": "brow",
+      "centre": [
+        393,
+        360
+      ],
+      "flipX": true
+    },
+    {
+      "part": "brow",
+      "centre": [
+        510,
+        360
+      ],
+      "flipX": false
+    },
+    {
+      "part": "mouth-smile",
+      "centre": [
+        450,
+        578
+      ],
+      "flipX": false
+    },
+    {
+      "part": "bandana-band",
+      "centre": [
+        444,
+        702
+      ],
+      "flipX": false
+    },
+    {
+      "part": "bandana-knot",
+      "centre": [
+        156,
+        678
+      ],
+      "flipX": false
+    }
+  ],
+  "limbs": [
+    [
+      [
+        270,
+        900
+      ],
+      [
+        142,
+        1095
+      ]
+    ],
+    [
+      [
+        615,
+        900
+      ],
+      [
+        742,
+        1095
+      ]
+    ],
+    [
+      [
+        382,
+        1140
+      ],
+      [
+        352,
+        1440
+      ]
+    ],
+    [
+      [
+        502,
+        1140
+      ],
+      [
+        532,
+        1440
+      ]
+    ]
+  ]
+}

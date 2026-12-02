@@ -5,3 +5,4 @@ test-results/
 **/dist/
 packages/domain/src/config/*.json
 docs/reports/
+packages/art/generated/

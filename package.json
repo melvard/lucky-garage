@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "pnpm --filter @lucky-garage/game dev",
     "build": "pnpm --filter @lucky-garage/game build",
-    "lint": "eslint . --max-warnings=0",
+    "lint": "node --max-old-space-size=4096 node_modules/eslint/bin/eslint.js . --max-warnings=0",
     "typecheck": "node scripts/typecheck.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -21,7 +21,8 @@
     "format:check": "prettier --check .",
     "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
     "math:report": "pnpm --filter @lucky-garage/math report",
-    "test:exact": "pnpm --filter @lucky-garage/math report:check"
+    "test:exact": "pnpm --filter @lucky-garage/math report:check",
+    "art:build": "pnpm --filter @lucky-garage/art build"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

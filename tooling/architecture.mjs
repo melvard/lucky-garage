@@ -24,7 +24,7 @@ export const WORKSPACES = Object.freeze({
   math: { dir: "packages/math", allow: ["domain"] },
   service: { dir: "packages/service", allow: ["domain", "math"] },
   client: { dir: "packages/client", allow: ["domain"] },
-  render: { dir: "packages/render", allow: ["domain", "client"] },
+  render: { dir: "packages/render", allow: ["domain", "client", "art"] },
   embed: {
     dir: "packages/embed",
     allow: ["domain", "client", "render"],

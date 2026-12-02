@@ -9,6 +9,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@lucky-garage/art": "workspace:*",
     "@lucky-garage/client": "workspace:*",
     "@lucky-garage/domain": "workspace:*",
     "pixi.js": "^8.23.0"

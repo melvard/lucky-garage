@@ -1,10 +1,21 @@
-import { Application, Container, Graphics, Sprite, Text } from "pixi.js";
+import {
+  Application,
+  Container,
+  Graphics,
+  NineSliceSprite,
+  Sprite,
+  Text,
+  TilingSprite,
+} from "pixi.js";
 import type { Texture } from "pixi.js";
 import { displayBalance } from "@lucky-garage/client";
 import type { ControllerSnapshot, Presenter } from "@lucky-garage/client";
+import { MANIFEST } from "@lucky-garage/art";
 import type { GameConfig, GameMode, RoundView, SpinRecord, SymbolId } from "@lucky-garage/domain";
 import { cellCentre, computeLayout } from "./layout.js";
 import type { Layout, Rect } from "./layout.js";
+import { DISPLAY_FONT, TEXT_FONT, chooseAtlasScale, ensureFonts, loadArt } from "./art-assets.js";
+import type { ArtAssets } from "./art-assets.js";
 import { INK, PAPER, drawSymbolTexture } from "./placeholder-art.js";
 import {
   credits,
@@ -40,8 +51,12 @@ export interface GameViewOptions {
   readonly onAnnounce?: (text: string) => void;
 }
 
-const FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif";
+/** Size of the fallback tiles drawn for symbol ids without authored art. */
 const TEXTURE_SIZE = { width: 250, height: 220 };
+/** The nine-slice reel frame is drawn at this scale; its paper window (FRAME_WINDOW px into the art) lines up with the reels. */
+const FRAME_SCALE = 0.75;
+const FRAME_WINDOW = 46;
+const GRAIN_ALPHA = 0.22;
 const LINE_COLOURS = [0xe74c3c, 0x27ae60, 0x2980b9, 0x8e44ad, 0xd35400, 0x16a085, 0xc0392b];
 const ROWS = 3;
 
@@ -73,7 +88,10 @@ export class GameView implements Presenter {
   private layout: Layout;
   private scene: Scene | null = null;
   private config: GameConfig | null = null;
+  private art: ArtAssets | null = null;
   private textures = new Map<SymbolId, Texture>();
+  /** Fallback textures this view drew itself (atlas textures belong to `art`). */
+  private ownTextures: Texture[] = [];
   private mode: GameMode = "base";
   private positions = [0, 0, 0, 0, 0];
   private snapshot: ControllerSnapshot | null = null;
@@ -115,10 +133,16 @@ export class GameView implements Presenter {
 
   // ── Presenter ────────────────────────────────────────────────────────────
 
-  loadAssets(): Promise<void> {
-    // Placeholder art is generated per configuration in `setConfig`; the
-    // authored atlases (M5) load here.
-    return Promise.resolve();
+  async loadAssets(): Promise<void> {
+    if (this.art !== null) return;
+    const scale = chooseAtlasScale(this.app.renderer.resolution * this.layout.scale);
+    const [art] = await Promise.all([loadArt(scale), ensureFonts()]);
+    if (this.destroyed) {
+      art.destroy();
+      return;
+    }
+    this.art = art;
+    if (this.config !== null) this.setConfig(this.config);
   }
 
   async presentSpin(spin: SpinRecord, round: RoundView): Promise<void> {
@@ -236,22 +260,39 @@ export class GameView implements Presenter {
     if (this.destroyed) return;
     this.destroyed = true;
     this.timeline.cancelAll();
-    for (const texture of this.textures.values()) texture.destroy(true);
+    this.scene?.root.destroy({ children: true });
+    this.scene = null;
+    this.app.destroy({ removeView: true }, { children: true });
+    this.destroyOwnTextures();
     this.textures.clear();
-    this.app.destroy({ removeView: true }, { children: true, texture: true, textureSource: true });
+    this.art?.destroy();
+    this.art = null;
   }
 
   // ── Scene ────────────────────────────────────────────────────────────────
 
   private setConfig(config: GameConfig): void {
     this.config = config;
-    for (const texture of this.textures.values()) texture.destroy(true);
+    this.scene?.root.destroy({ children: true });
+    this.scene = null;
+    this.destroyOwnTextures();
     this.textures = new Map(
-      config.symbols.map((s) => [s.id, drawSymbolTexture(this.app.renderer, s, TEXTURE_SIZE)]),
+      config.symbols.map((s) => {
+        const authored = this.art?.symbol(s.id);
+        if (authored !== undefined) return [s.id, authored];
+        const fallback = drawSymbolTexture(this.app.renderer, s, TEXTURE_SIZE);
+        this.ownTextures.push(fallback);
+        return [s.id, fallback];
+      }),
     );
     this.mode = "base";
     this.positions = [0, 0, 0, 0, 0];
     this.buildScene();
+  }
+
+  private destroyOwnTextures(): void {
+    for (const texture of this.ownTextures) texture.destroy(true);
+    this.ownTextures = [];
   }
 
   private setMode(mode: GameMode): void {
@@ -271,21 +312,46 @@ export class GameView implements Presenter {
     root.scale.set(L.scale);
     root.position.set(L.offsetX, L.offsetY);
 
-    const background = new Graphics().rect(0, 0, L.width, L.height).fill({ color: PAPER });
-    const title = text("LUCKY GARAGE", L.orientation === "landscape" ? 84 : 110, INK, "900");
+    const background = new Container();
+    const art = this.art;
+    if (art === null) {
+      background.addChild(new Graphics().rect(0, 0, L.width, L.height).fill({ color: PAPER }));
+    } else {
+      // Cover the whole canvas, including the letterbox around the logical stage.
+      const view = {
+        x: -L.offsetX / L.scale,
+        y: -L.offsetY / L.scale,
+        width: this.app.screen.width / L.scale,
+        height: this.app.screen.height / L.scale,
+      };
+      const cover = Math.max(view.width / L.width, view.height / L.height);
+      const wall = new Sprite(art.background[L.orientation]);
+      wall.setSize(L.width * cover, L.height * cover);
+      wall.position.set(
+        view.x + (view.width - wall.width) / 2,
+        view.y + (view.height - wall.height) / 2,
+      );
+      const grain = new TilingSprite({ texture: art.grain, ...view });
+      grain.alpha = GRAIN_ALPHA;
+      background.addChild(wall, grain);
+    }
+    const title = text(
+      "LUCKY GARAGE",
+      L.orientation === "landscape" ? 84 : 110,
+      INK,
+      "400",
+      DISPLAY_FONT,
+    );
     title.anchor.set(0.5, 0);
     title.position.set(L.title.x + L.title.width / 2, L.title.y);
-    const tagline = text("Fictional credits · no monetary value", 30, 0x6e5d48);
+    const tagline = text("Fictional credits · no monetary value", 30, INK, "700");
     tagline.anchor.set(0.5, 0);
     tagline.position.set(
       L.title.x + L.title.width / 2,
       L.title.y + (L.orientation === "landscape" ? 90 : 130),
     );
 
-    const frame = new Graphics()
-      .roundRect(L.reels.x - 24, L.reels.y - 24, L.reels.width + 48, L.reels.height + 48, 36)
-      .fill({ color: 0x3b2f25 })
-      .stroke({ width: 10, color: INK });
+    const frame = this.buildFrame(L.reels);
     const reelsLayer = new Container();
     const mask = new Graphics()
       .rect(L.reels.x, L.reels.y, L.reels.width, L.reels.height)
@@ -294,8 +360,6 @@ export class GameView implements Presenter {
     const reelSprites = Array.from({ length: 5 }, () =>
       Array.from({ length: ROWS + 1 }, () => {
         const sprite = new Sprite();
-        sprite.width = L.cell.width;
-        sprite.height = L.cell.height;
         reelsLayer.addChild(sprite);
         return sprite;
       }),
@@ -307,7 +371,7 @@ export class GameView implements Presenter {
       .roundRect(L.banner.x, L.banner.y, L.banner.width, L.banner.height, 30)
       .fill({ color: INK, alpha: 0.9 })
       .stroke({ width: 8, color: 0xf1c40f });
-    const bannerTitle = text("", 76, 0xf1c40f, "900");
+    const bannerTitle = text("", 76, 0xf1c40f, "400", DISPLAY_FONT);
     bannerTitle.anchor.set(0.5);
     bannerTitle.position.set(L.banner.x + L.banner.width / 2, L.banner.y + 85);
     const bannerText = text("", 44, PAPER, "700");
@@ -321,9 +385,10 @@ export class GameView implements Presenter {
       background,
       title,
       tagline,
-      frame,
+      frame.under,
       reelsLayer,
       mask,
+      frame.over,
       lines,
       hud.container,
       banner,
@@ -334,6 +399,40 @@ export class GameView implements Presenter {
     this.drawAllReels();
     this.drawLines();
     this.refreshHud();
+  }
+
+  /**
+   * Reel frame: `under` (the reel backing) goes below the reels, `over` (the
+   * nine-slice frame from the atlas) above them, so the frame's inner ink line
+   * overlaps the reel edge. Before the art has loaded, a plain panel.
+   */
+  private buildFrame(reels: Rect): { under: Container; over: Container } {
+    const art = this.art;
+    if (art === null) {
+      const panel = new Graphics()
+        .roundRect(reels.x - 24, reels.y - 24, reels.width + 48, reels.height + 48, 36)
+        .fill({ color: PAPER })
+        .stroke({ width: 10, color: INK });
+      return { under: panel, over: new Container() };
+    }
+    // Reel backing behind the frame's transparent window.
+    const backing = new Graphics()
+      .rect(reels.x - 8, reels.y - 8, reels.width + 16, reels.height + 16)
+      .fill({ color: PAPER });
+    const { border } = MANIFEST.frame;
+    const inset = FRAME_WINDOW * FRAME_SCALE;
+    const frame = new NineSliceSprite({
+      texture: art.frame,
+      leftWidth: border,
+      rightWidth: border,
+      topHeight: border,
+      bottomHeight: border,
+      width: (reels.width + 2 * inset) / FRAME_SCALE,
+      height: (reels.height + 2 * inset) / FRAME_SCALE,
+    });
+    frame.scale.set(FRAME_SCALE);
+    frame.position.set(reels.x - inset, reels.y - inset);
+    return { under: backing, over: frame };
   }
 
   private buildHud(area: Rect) {
@@ -348,7 +447,7 @@ export class GameView implements Presenter {
     const field = (label: string, x: number, y: number) => {
       const caption = text(label, 28, 0x6e5d48, "700");
       caption.position.set(x, y);
-      const value = text("—", 48, INK, "800");
+      const value = text("—", 48, INK, "700");
       value.position.set(x, y + 36);
       container.addChild(caption, value);
       return value;
@@ -376,7 +475,7 @@ export class GameView implements Presenter {
       betUp.root.position.set(area.x + 720, area.y + 50);
       win = field("WIN", area.x + 860, area.y + 40);
       spin.root.position.set(area.x + area.width - 300, area.y + 25);
-      feature = text("", 30, 0x8e44ad, "800");
+      feature = text("", 30, 0x8e44ad, "700");
       feature.position.set(area.x + 860, area.y + 132);
     } else {
       balance = field("BALANCE", area.x + 50, area.y + 50);
@@ -384,7 +483,7 @@ export class GameView implements Presenter {
       bet = field("BET", area.x + 50, area.y + 210);
       betDown.root.position.set(area.x + 270, area.y + 200);
       betUp.root.position.set(area.x + 420, area.y + 200);
-      feature = text("", 34, 0x8e44ad, "800");
+      feature = text("", 34, 0x8e44ad, "700");
       feature.position.set(area.x + 560, area.y + 240);
       spin.root.position.set(area.x + (area.width - 360) / 2, area.y + 400);
     }
@@ -410,11 +509,16 @@ export class GameView implements Presenter {
       const id = strip[visible.index];
       if (sprite === undefined || id === undefined) return;
       sprite.texture = this.textures.get(id) ?? sprite.texture;
-      sprite.width = L.cell.width;
-      sprite.height = L.cell.height;
+      // Fit inside the cell keeping the art's aspect ratio (portrait cells are square).
+      const fit = Math.min(
+        L.cell.width / sprite.texture.width,
+        L.cell.height / sprite.texture.height,
+      );
+      sprite.anchor.set(0.5);
+      sprite.scale.set(fit);
       sprite.position.set(
-        L.reels.x + reel * L.cell.width,
-        L.reels.y + visible.offset * L.cell.height,
+        L.reels.x + (reel + 0.5) * L.cell.width,
+        L.reels.y + (visible.offset + 0.5) * L.cell.height,
       );
       sprite.alpha = 1;
     });
@@ -508,10 +612,17 @@ export class GameView implements Presenter {
   }
 }
 
-function text(value: string, size: number, fill: number, weight = "600"): Text {
+/** Body text uses the bundled text face, which has 400 and 700 weights. */
+function text(
+  value: string,
+  size: number,
+  fill: number,
+  weight: "400" | "700" = "400",
+  family = TEXT_FONT,
+): Text {
   return new Text({
     text: value,
-    style: { fontFamily: FONT, fontSize: size, fill, fontWeight: weight as "600" },
+    style: { fontFamily: family, fontSize: size, fill, fontWeight: weight },
   });
 }
 
@@ -527,7 +638,7 @@ function button(
     .roundRect(0, 0, width, height, Math.min(width, height) / 2)
     .fill({ color: colour })
     .stroke({ width: 6, color: INK });
-  const caption = text(label, Math.round(height * 0.42), PAPER, "900");
+  const caption = text(label, Math.round(height * 0.42), PAPER, "400", DISPLAY_FONT);
   caption.anchor.set(0.5);
   caption.position.set(width / 2, height / 2);
   root.addChild(bg, caption);

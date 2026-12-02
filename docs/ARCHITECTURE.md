@@ -37,11 +37,11 @@ packages/
   service/  sessions, wallet ledger, rounds, idempotency, recovery,
             fault injection, IndexedDB repositories, worker entry         → domain, math
   client/   Transport, ServiceClient, presentation state machine, events  → domain
-  render/   PixiJS game: reels, rig, timeline, audio, HUD, layout         → domain, client, pixi.js
+  render/   PixiJS game: reels, rig, timeline, audio, HUD, layout         → domain, client, art, pixi.js
   embed/    createGame() and <lucky-garage-game> custom element           → domain, client, render
             (src/worker.ts only: → service; ADR-0029)
   tools/    React studio, lab, inspector, SVG charts                      → domain, math, client, react
-  art/      SVG sources, rig/clip data, atlas and audio build scripts     → build-time only
+  art/      SVG sources, atlas build, generated atlases and fonts         → (none; runtime entry is data only, ADR-0033)
 apps/
   game/                standalone and iframe page                         → embed
   platform/            game + studio + lab + inspector                    → embed, tools
@@ -53,6 +53,7 @@ Enforced rules (generated `no-restricted-imports` rules plus pnpm strict depende
 - `math` has no DOM, Pixi, React or IndexedDB access. Its `tsconfig` uses `lib: ["ES2023"]` without DOM types.
 - `render` and `embed` never import `math`, and reach the service only through `client`'s `Transport`. The single exception is `embed/src/worker.ts`, the Web Worker entry that starts the service; it is the only file in `embed` allowed to import `service`, enforced by a per-file lint rule (ADR-0029).
 - `tools` may import `math` for analysis; round settlement still goes through `client`.
+- `render` imports only the data entry of `art` (manifest, asset URLs, fonts); the SVG sources and the rasteriser never reach the browser bundle (ADR-0033, [RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)).
 
 ## 3. Domain model
 

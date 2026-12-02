@@ -3,10 +3,10 @@ import type { Renderer, Texture } from "pixi.js";
 import type { SymbolDef } from "@lucky-garage/domain";
 
 /**
- * Placeholder symbol art for the vertical slice (M4). Each symbol is a
- * rounded tile with a short label, drawn once and cached as a texture.
- * Replaced by the authored vector art in M5; ids unknown to the palette
- * (e.g. studio configs) get a colour from their tier.
+ * Fallback symbol art: a rounded tile with a short label, drawn once per
+ * configuration. Since M5 the authored atlas covers every canonical symbol,
+ * so these tiles appear only for ids without authored art (e.g. a studio
+ * draft that adds a symbol); such ids get a colour from their tier.
  */
 
 const PALETTE: Record<string, { fill: number; label: string }> = {

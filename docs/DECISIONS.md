@@ -394,9 +394,55 @@ Format: each ADR states context, decision, consequences. Status is one of Accept
 
 **Decision.**
 
-- Placeholder symbol art is drawn in code (a coloured tile with a label) and cached as textures per configuration. M5 replaces it.
+- Placeholder symbol art is drawn in code (a coloured tile with a label) and cached as textures per configuration. M5 replaces it (since M5 it is only the fallback for symbol ids without authored art).
 - Text uses the system font stack until the bundled fonts arrive (M5).
 - The HUD is drawn in Pixi. A DOM layer in the shadow root mirrors it: Spin and the bet buttons, hidden until focused; a polite live region with spin and round descriptions; and visible notices for retry, refill and errors. Space or Enter on the focused game spins.
 - `?motion=reduced|full` on the game page overrides the system preference, for demos and tests.
 
 **Consequences.** Keyboard and screen-reader users have the same controls as pointer users from the first slice. Retry and refill are always visible to touch users, because they are DOM elements rather than hidden mirrors.
+
+---
+
+## ADR-0033 — `render` depends on `art` for generated assets
+
+**Status:** Accepted (2026-12-02, M5)
+
+**Context.** ARCHITECTURE §2 listed `art` as "build-time only". The renderer still needs the atlas frames, sizes and asset URLs that the build produces.
+
+**Decision.** `render` may import `@lucky-garage/art` (boundary map: `render → domain, client, art`). The runtime entry of `art` (`src/index.ts`) exports only data: the generated `MANIFEST`, `ASSET_URLS`, `FONTS` and `symbolFrame()`. The SVG sources and the pipeline are separate modules (`./pipeline` export) that the browser bundle never imports; the rasteriser is a dev dependency.
+
+**Consequences.** Frame coordinates are typed from the generated manifest, so a missing frame is a type or test failure rather than a runtime surprise. `art` itself still depends on no workspace package.
+
+---
+
+## ADR-0034 — resvg rasteriser, committed generated assets
+
+**Status:** Accepted (2026-12-02, M5)
+
+**Alternatives.** (a) sharp/libvips: native binary, output varies with the libvips version and system fonts. (b) Headless Chromium: heavy, not installed (Playwright download was declined), GPU-dependent anti-aliasing. (c) Rasterise in the browser at load time: no build step, but slower start-up and output varies by browser. (d) **resvg-js**, a pure-Rust SVG renderer with prebuilt binaries.
+
+**Decision.** (d), pinned exactly at 2.6.2, system fonts disabled, no `<text>` in sources. Generated PNGs and `manifest.ts` are committed; a test rebuilds in memory and requires byte equality with them.
+
+**Consequences.** `pnpm build` and the game need no rasteriser; only art changes do. The determinism claim rests on one pinned renderer version; upgrading resvg means rebuilding and reviewing the art. Prebuilt resvg binaries are platform-specific; this was verified on macOS arm64 only.
+
+---
+
+## ADR-0035 — Bundled OFL fonts, renamed subsets, document-global registration
+
+**Status:** Accepted (2026-12-02, M5)
+
+**Decision.** Titan One (display) and Atkinson Hyperlegible (text, chosen for legibility of numbers), both SIL OFL 1.1, downloaded with the owner's approval. They are subset to Latin, converted to WOFF and renamed: the OFL forbids a modified version from using a Reserved Font Name, and Titan One reserves "Titan". At runtime they are registered with `FontFace` under prefixed family names (`lucky-garage-display`, `lucky-garage-text`) and never removed.
+
+**Consequences.** No system-font dependence in the HUD, about 39 KiB in total. Fonts are the one thing the embed adds to the host document (a shadow root cannot scope `@font-face`); prefixed names prevent clashes and idempotent registration keeps repeated mounts from adding faces (checked with 10 mount/destroy cycles in the browser: still 3 faces).
+
+---
+
+## ADR-0036 — Lint runs with a 4 GiB heap
+
+**Status:** Accepted (2026-12-02, M5)
+
+**Context.** Typed linting (`projectService`) keeps one TypeScript program per tsconfig; with 20 projects, three of which include Pixi's types, ESLint passed Node's default ~2.2 GiB heap and crashed during M5.
+
+**Decision.** `pnpm lint` runs ESLint as `node --max-old-space-size=4096 …`, which works on every OS without shell-specific environment syntax.
+
+**Consequences.** CI runners need about 3 GiB free for lint. If the workspace keeps growing, the alternative is linting per package.

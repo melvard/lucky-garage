@@ -1,0 +1,14 @@
+{
+  "name": "@lucky-garage/client",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Service transport, client, presentation state machine and event channels.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@lucky-garage/domain": "workspace:*"
+  }
+}

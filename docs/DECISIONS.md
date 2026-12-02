@@ -181,3 +181,15 @@ Format: each ADR states context, decision, consequences. Status is one of Accept
 **Decision.** Target Node 24 LTS (`.nvmrc`, `engines: >=22.12`), pnpm via the `packageManager` field, and TypeScript pinned to `~6.0.3`.
 
 **Consequences.** Type-aware linting works. Moving to TypeScript 7 is deferred until `typescript-eslint` supports it; tracked in `KNOWN_LIMITATIONS.md`.
+
+---
+
+## ADR-0017 — Boundary enforcement with built-in ESLint rules and pnpm strictness
+
+**Status:** Accepted (2026-12-02, M0). Amends ADR-0007.
+
+**Context.** ADR-0007 named `eslint-plugin-boundaries`. Its v7 API is new, and classifying workspace imports that resolve through pnpm symlinks would need an extra resolver.
+
+**Decision.** Allowed dependencies are defined once in `tooling/architecture.mjs`. ESLint's built-in `no-restricted-imports` rules are generated from it per package (type-only imports and deep imports included). Each `package.json` declares exactly the allowed workspace dependencies, so pnpm's strict `node_modules` makes undeclared imports unresolvable. A test checks the map, package manifests and ESLint behaviour agree. The math package additionally forbids `Math.random`, `Date`, `performance.now` and `crypto`.
+
+**Consequences.** Two independent enforcement layers and no extra dependency. Relative imports that climb out of a package (`../../other/src`) are not caught by these rules; this is listed as a known limitation.

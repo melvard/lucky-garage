@@ -1,0 +1,99 @@
+// @ts-check
+import js from "@eslint/js";
+import { defineConfig } from "eslint/config";
+import globals from "globals";
+import tseslint from "typescript-eslint";
+import { SCOPE, WORKSPACES } from "./tooling/architecture.mjs";
+
+/**
+ * Module boundaries (docs/ARCHITECTURE.md §2, ADR-0017).
+ *
+ * For every workspace, all other workspace packages that are not listed in
+ * its `allow` list are forbidden imports, including `import type`. Deep
+ * imports into another package's internals are forbidden everywhere.
+ */
+const names = Object.keys(WORKSPACES);
+
+/** @type {import("eslint").Linter.Config[]} */
+const boundaryConfigs = Object.entries(WORKSPACES).map(([name, { dir, allow }]) => {
+  const forbidden = names.filter((other) => other !== name && !allow.includes(other));
+  return {
+    name: `lucky-garage/boundaries/${name}`,
+    files: [`${dir}/**/*.{ts,tsx,js,mjs}`],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            ...forbidden.map((other) => ({
+              group: [`${SCOPE}/${other}`, `${SCOPE}/${other}/*`],
+              message: `Architecture boundary: "${name}" may not depend on "${other}". Allowed: ${
+                allow.length > 0 ? allow.join(", ") : "none"
+              }. See tooling/architecture.mjs.`,
+            })),
+            {
+              group: [`${SCOPE}/*/*`],
+              message: "Import other packages only through their public entry point.",
+            },
+          ],
+        },
+      ],
+    },
+  };
+});
+
+export default defineConfig(
+  {
+    name: "lucky-garage/ignores",
+    ignores: ["**/node_modules/", "**/dist/", "coverage/", "playwright-report/", "test-results/"],
+  },
+  js.configs.recommended,
+  ...tseslint.configs.strictTypeChecked,
+  ...tseslint.configs.stylisticTypeChecked,
+  {
+    name: "lucky-garage/language",
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      "@typescript-eslint/consistent-type-imports": "error",
+      "@typescript-eslint/switch-exhaustiveness-check": "error",
+      "@typescript-eslint/restrict-template-expressions": ["error", { allowNumber: true }],
+      eqeqeq: ["error", "always"],
+      "no-console": ["error", { allow: ["warn", "error"] }],
+    },
+  },
+  {
+    name: "lucky-garage/node-tooling",
+    files: ["*.{js,mjs,ts}", "scripts/**", "tooling/**", "tests/**", "e2e/**"],
+    languageOptions: { globals: globals.node },
+    rules: { "no-console": "off" },
+  },
+  ...boundaryConfigs,
+  {
+    // Outcomes must come only from the injected Rng and must not depend on time
+    // (ADR-0011): forbid ambient randomness and clocks in the math engine.
+    name: "lucky-garage/math-determinism",
+    files: ["packages/math/src/**/*.ts"],
+    rules: {
+      "no-restricted-properties": [
+        "error",
+        { object: "Math", property: "random", message: "Use the injected Rng interface." },
+        { object: "Date", property: "now", message: "The math engine must be time-independent." },
+        {
+          object: "performance",
+          property: "now",
+          message: "The math engine must be time-independent.",
+        },
+      ],
+      "no-restricted-globals": [
+        "error",
+        { name: "Date", message: "The math engine must be time-independent." },
+        { name: "crypto", message: "Seeds are supplied by the service; use the injected Rng." },
+      ],
+    },
+  },
+);

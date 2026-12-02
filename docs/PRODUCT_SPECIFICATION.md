@@ -13,21 +13,21 @@ Status: **Approved 2026-12-02** (Phase 1). Subsequent phases are gated separatel
 
 ## Decisions from discovery
 
-| Area | Decision |
-|---|---|
-| Audience | iGaming studios and general frontend/game roles equally; all four products get real depth |
-| Format | 5×3, 20 fixed paylines, left-to-right, wild, scatter, free spins with multiplier and capped retrigger |
-| Theme | **Lucky Garage**: original 1930s rubber-hose cartoon style, garage/mechanical motif, hand-drawn textures, humorous tone. Original characters only; no imitation of any existing cartoon or game |
-| Art | Original vector art authored in code (SVG → build-time atlases), consistent ink-outline style. Free web assets only for supporting material (fonts, paper/grain textures, SFX, music), CC0 or OFL only, each recorded in `ATTRIBUTION.md` with source and licence. Each download needs the user's explicit OK |
-| Animation | In-house bone rig on PixiJS (part hierarchy, data-defined keyframe clips, rope meshes for rubber-hose limbs). No Spine, no GSAP |
-| Characters | One mechanic mascot reacting to spin/win/feature; high-value symbols have idle + win clips; low-value symbols use squash-and-stretch |
-| Studio scope | Bounded editing: drafts of reels, paylines, paytable, feature parameters within fixed limits; activation requires schema validation plus recomputed math report; shipped default is the canonical documented model |
-| Stack | TypeScript (strict), PixiJS (game), React (tools only), Vite, Zod (schemas → types + JSON Schema), IndexedDB, Web Workers, Vitest, Playwright, pnpm workspace |
-| Service | Local RGS runs in a Web Worker behind a `Transport` interface (in-process transport for unit tests) |
-| Charts | Small in-house SVG chart components, no chart library |
-| Offline | Static build served by any static host or a bundled one-command local server; service worker for offline after first load. `file://` is explicitly unsupported and documented |
-| Embedding | Primary: framework-neutral ES module + Web Component (Shadow DOM). Fallback: iframe page. Host site is static HTML; example portfolio page is plain HTML |
-| Location | `~/Documents/lucky-garage`, own git repository |
+| Area         | Decision                                                                                                                                                                                                                                                                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Audience     | iGaming studios and general frontend/game roles equally; all four products get real depth                                                                                                                                                                                                                     |
+| Format       | 5×3, 20 fixed paylines, left-to-right, wild, scatter, free spins with multiplier and capped retrigger                                                                                                                                                                                                         |
+| Theme        | **Lucky Garage**: original 1930s rubber-hose cartoon style, garage/mechanical motif, hand-drawn textures, humorous tone. Original characters only; no imitation of any existing cartoon or game                                                                                                               |
+| Art          | Original vector art authored in code (SVG → build-time atlases), consistent ink-outline style. Free web assets only for supporting material (fonts, paper/grain textures, SFX, music), CC0 or OFL only, each recorded in `ATTRIBUTION.md` with source and licence. Each download needs the user's explicit OK |
+| Animation    | In-house bone rig on PixiJS (part hierarchy, data-defined keyframe clips, rope meshes for rubber-hose limbs). No Spine, no GSAP                                                                                                                                                                               |
+| Characters   | One mechanic mascot reacting to spin/win/feature; high-value symbols have idle + win clips; low-value symbols use squash-and-stretch                                                                                                                                                                          |
+| Studio scope | Bounded editing: drafts of reels, paylines, paytable, feature parameters within fixed limits; activation requires schema validation plus recomputed math report; shipped default is the canonical documented model                                                                                            |
+| Stack        | TypeScript (strict), PixiJS (game), React (tools only), Vite, Zod (schemas → types + JSON Schema), IndexedDB, Web Workers, Vitest, Playwright, pnpm workspace                                                                                                                                                 |
+| Service      | Local RGS runs in a Web Worker behind a `Transport` interface (in-process transport for unit tests)                                                                                                                                                                                                           |
+| Charts       | Small in-house SVG chart components, no chart library                                                                                                                                                                                                                                                         |
+| Offline      | Static build served by any static host or a bundled one-command local server; service worker for offline after first load. `file://` is explicitly unsupported and documented                                                                                                                                 |
+| Embedding    | Primary: framework-neutral ES module + Web Component (Shadow DOM). Fallback: iframe page. Host site is static HTML; example portfolio page is plain HTML                                                                                                                                                      |
+| Location     | `~/Documents/lucky-garage`, own git repository                                                                                                                                                                                                                                                                |
 
 Defaults assumed (not objected to; can be vetoed in Phase 2):
 

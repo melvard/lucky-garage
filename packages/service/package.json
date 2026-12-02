@@ -1,0 +1,15 @@
+{
+  "name": "@lucky-garage/service",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Local game service (RGS stand-in): sessions, wallet ledger, rounds, recovery.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@lucky-garage/domain": "workspace:*",
+    "@lucky-garage/math": "workspace:*"
+  }
+}

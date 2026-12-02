@@ -1,0 +1,65 @@
+# Lucky Garage
+
+A self-contained, offline-capable slot game engineering platform built as a software engineering portfolio project. It uses **fictional credits only**: there is no real money, payment, deposit, withdrawal or external casino service.
+
+The platform consists of four connected products:
+
+| Product                 | Purpose                                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------------------ |
+| Playable game           | Polished 5×3, 20-line slot in an original 1930s rubber-hose "Lucky Garage" style, rendered with PixiJS |
+| Mathematical laboratory | Exact RTP, variance and hit-frequency analysis, Monte Carlo verification with confidence intervals     |
+| Configuration studio    | Visual editing, validation, versioning and diffing of game configurations                              |
+| Architecture inspector  | Live view of events, state machines, service requests and fictional wallet transactions                |
+
+> **Status:** Milestone M0 (foundation). See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Requirements
+
+- Node.js 24 LTS (minimum 22.12; see `.nvmrc`)
+- pnpm (version pinned in `package.json` → `packageManager`)
+
+## Commands
+
+| Command          | Purpose                                                             |
+| ---------------- | ------------------------------------------------------------------- |
+| `pnpm install`   | Install dependencies                                                |
+| `pnpm dev`       | Run the game page in development mode                               |
+| `pnpm build`     | Build the game as static files                                      |
+| `pnpm lint`      | ESLint, including architecture boundary rules                       |
+| `pnpm typecheck` | Type-check every package (production and test projects separately)  |
+| `pnpm test`      | Unit and architecture tests (Vitest)                                |
+| `pnpm test:e2e`  | Browser tests (Playwright), failing on any external network request |
+| `pnpm verify`    | Format check, lint, typecheck and unit tests                        |
+
+## Repository layout
+
+```text
+packages/
+  domain/   shared types and schemas
+  math/     pure mathematical engine (no DOM, no clock, no ambient randomness)
+  service/  local game service running in a Web Worker
+  client/   service transport, client and presentation state machine
+  render/   PixiJS game presentation
+  embed/    createGame() and <lucky-garage-game>
+  tools/    React studio, laboratory and inspector
+  art/      original art sources and asset build scripts
+apps/
+  game/     standalone game page and iframe target
+tooling/    architecture boundary map
+tests/      cross-package architecture tests
+e2e/        Playwright tests
+docs/       specification, architecture, decisions and roadmap
+```
+
+Allowed dependencies between packages are defined once in [`tooling/architecture.mjs`](tooling/architecture.mjs) and enforced by ESLint, pnpm's strict `node_modules`, and tests in `tests/architecture`.
+
+## Documentation
+
+- [Product specification](docs/PRODUCT_SPECIFICATION.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Decisions (ADRs)](docs/DECISIONS.md)
+- [Roadmap](docs/ROADMAP.md)
+
+## Responsible design
+
+This is an educational demonstration. Outcomes come only from a documented, fixed probability model; there is no adaptive or player-specific outcome logic, no near-miss engineering and no engagement optimisation. The local service demonstrates architectural boundaries but does not provide the security guarantees of a real remote server.

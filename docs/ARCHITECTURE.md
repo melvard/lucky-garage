@@ -19,13 +19,13 @@ The platform is a pnpm workspace of small packages with a strict, lint-enforced 
                                                          └──────────────────┘
 ```
 
-| Choice | Decision | Reason |
-|---|---|---|
-| Where math runs | Inside the service only; tools import it for analysis, never for settlement | Single authority for outcomes |
-| Client knowledge of rounds | Service is the source of truth; client follows | Recovery after refresh is a query, not a reconciliation |
-| Events | Typed channels per layer, explicit unsubscribe | Inspector stays decoupled; no leaks on destroy |
-| App structure | One tools app with routes plus a separate lightweight game entry | Embeddable game bundle stays small and React-free |
-| Configuration ownership | Service loads, validates and versions configs; client receives an immutable hashed snapshot per session | Client cannot drift from the config used to evaluate a round |
+| Choice                     | Decision                                                                                                | Reason                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Where math runs            | Inside the service only; tools import it for analysis, never for settlement                             | Single authority for outcomes                                |
+| Client knowledge of rounds | Service is the source of truth; client follows                                                          | Recovery after refresh is a query, not a reconciliation      |
+| Events                     | Typed channels per layer, explicit unsubscribe                                                          | Inspector stays decoupled; no leaks on destroy               |
+| App structure              | One tools app with routes plus a separate lightweight game entry                                        | Embeddable game bundle stays small and React-free            |
+| Configuration ownership    | Service loads, validates and versions configs; client receives an immutable hashed snapshot per session | Client cannot drift from the config used to evaluate a round |
 
 ## 2. Packages and dependency rules
 
@@ -47,9 +47,9 @@ apps/
   portfolio-example/   plain HTML host page using the built embed bundle
 ```
 
-Enforced rules (`eslint-plugin-boundaries`, CI-gated):
+Enforced rules (generated `no-restricted-imports` rules plus pnpm strict dependencies, CI-gated; ADR-0017):
 
-- `math` has no DOM, Pixi, React or IndexedDB access. Its `tsconfig` uses `lib: ["ES2022"]` without DOM types.
+- `math` has no DOM, Pixi, React or IndexedDB access. Its `tsconfig` uses `lib: ["ES2023"]` without DOM types.
 - `render` and `embed` never import `math` or `service`; they reach the service only through `client`'s `Transport`.
 - `tools` may import `math` for analysis; round settlement still goes through `client`.
 
@@ -59,14 +59,22 @@ Enforced rules (`eslint-plugin-boundaries`, CI-gated):
 type SymbolId = Brand<string, "SymbolId">;
 
 interface GameConfig {
-  id: string; version: number; hash: string;   // SHA-256 of canonical JSON
+  id: string;
+  version: number;
+  hash: string; // SHA-256 of canonical JSON
   grid: { reels: 5; rows: 3 };
-  symbols: SymbolDef[];                         // kind: "regular" | "wild" | "scatter"
+  symbols: SymbolDef[]; // kind: "regular" | "wild" | "scatter"
   reelSets: { base: ReelStrip[]; free: ReelStrip[] };
-  paylines: Payline[];                          // row index per reel
-  paytable: Record<SymbolId, PayEntry>;         // pays for 3/4/5 of a kind
-  features: { freeSpins: { triggerCount: number; awards: Record<number, number>;
-              multiplier: number; retriggerCap: number } };
+  paylines: Payline[]; // row index per reel
+  paytable: Record<SymbolId, PayEntry>; // pays for 3/4/5 of a kind
+  features: {
+    freeSpins: {
+      triggerCount: number;
+      awards: Record<number, number>;
+      multiplier: number;
+      retriggerCap: number;
+    };
+  };
   stake: { coinValues: Minor[]; linesFixed: 20 };
 }
 ```
@@ -169,21 +177,21 @@ interface GameHandle {
 
 ## 9. Dependencies
 
-| Category | Packages |
-|---|---|
-| Runtime | `pixi.js`, `zod`; `react`, `react-dom` in tools only |
-| Build-time | `vite`, `typescript`, `sharp`, atlas packer, `subset-font`, `vite-plugin-pwa` |
-| Dev / test | `vitest`, `@vitest/coverage-v8`, `fast-check`, `fake-indexeddb`, `@playwright/test`, `eslint`, `typescript-eslint`, `eslint-plugin-boundaries`, `prettier`, `zod-to-json-schema` |
-| Bundled assets | atlases, subsetted OFL fonts, synthesised or CC0 audio, `ATTRIBUTION.md` |
+| Category       | Packages                                                                                                                                             |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Runtime        | `pixi.js`, `zod`; `react`, `react-dom` in tools only                                                                                                 |
+| Build-time     | `vite`, `typescript`, `sharp`, atlas packer, `subset-font`, `vite-plugin-pwa`                                                                        |
+| Dev / test     | `vitest`, `@vitest/coverage-v8`, `fast-check`, `fake-indexeddb`, `@playwright/test`, `eslint`, `typescript-eslint`, `prettier`, `zod-to-json-schema` |
+| Bundled assets | atlases, subsetted OFL fonts, synthesised or CC0 audio, `ATTRIBUTION.md`                                                                             |
 
 Not used: GSAP, Spine, chart libraries, XState/Redux, CSS frameworks, router libraries, `idb` (IndexedDB wrapper is handwritten).
 
 ## 10. Testing layers
 
-| Layer | Approach |
-|---|---|
-| math | unit + property-based (`fast-check`); golden test pins the canonical config's exact RTP fraction |
-| service | in-process transport + `fake-indexeddb`; every fault, idempotency, recovery after simulated restart |
-| client | all valid and invalid state transitions |
-| render | timeline stepping and layout math in Vitest; visual snapshots in Playwright |
-| e2e | offline run with request guard, play, refresh mid-round, studio export/import, lab report, 50× embed mount/destroy |
+| Layer   | Approach                                                                                                           |
+| ------- | ------------------------------------------------------------------------------------------------------------------ |
+| math    | unit + property-based (`fast-check`); golden test pins the canonical config's exact RTP fraction                   |
+| service | in-process transport + `fake-indexeddb`; every fault, idempotency, recovery after simulated restart                |
+| client  | all valid and invalid state transitions                                                                            |
+| render  | timeline stepping and layout math in Vitest; visual snapshots in Playwright                                        |
+| e2e     | offline run with request guard, play, refresh mid-round, studio export/import, lab report, 50× embed mount/destroy |

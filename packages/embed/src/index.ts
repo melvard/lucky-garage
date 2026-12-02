@@ -7,9 +7,10 @@
 export { AccessibilityLayer } from "./accessibility.js";
 export { controlsState, stepCoinValue } from "./controls.js";
 export type { ControlsState } from "./controls.js";
-export { createGame, tokenStore } from "./create-game.js";
+export { REQUEST_TIMEOUT_MS, createGame, tokenStore } from "./create-game.js";
 export type {
   CreateGameOptions,
+  GameDebug,
   GameEvents,
   GameHandle,
   GameMode,

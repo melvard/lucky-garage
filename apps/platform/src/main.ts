@@ -1,22 +1,24 @@
-import { ART_SYMBOL_IDS, createGame } from "@lucky-garage/embed";
-import type { GameHandle } from "@lucky-garage/embed";
+import { ART_SYMBOL_IDS } from "@lucky-garage/embed";
 import {
   createLabWorker,
   createReportWorker,
   defaultPoolSize,
+  mountInspector,
   mountLab,
   mountStudio,
   workerReporter,
 } from "@lucky-garage/tools";
-import type { RoundStatus, StudioService } from "@lucky-garage/tools";
+import type { RoundStatus } from "@lucky-garage/tools";
+import { GameHost } from "./game-host.js";
 
 /**
- * Platform page: the game in educational mode, the configuration studio and
- * the mathematical laboratory, sharing one service worker (one wallet, one
- * configuration store). The studio and the laboratory reach the service
- * through the game's client; activation takes effect for the game's next
- * round. The laboratory only reads configurations; its computations run on
- * its own worker pool.
+ * Platform page: the game in educational mode with the architecture
+ * inspector beside it, the configuration studio and the mathematical
+ * laboratory. All share one game service (one wallet, one configuration
+ * store) through the game host, which can also restart the game as a page
+ * refresh would. Activation takes effect for the game's next round. The
+ * laboratory only reads configurations; its computations run on its own
+ * worker pool.
  */
 
 const byId = (id: string): HTMLElement => {
@@ -27,40 +29,40 @@ const byId = (id: string): HTMLElement => {
 
 const tabs = {
   play: byId("tab-play"),
+  inspector: byId("tab-inspector"),
   studio: byId("tab-studio"),
   lab: byId("tab-lab"),
 };
-const views = { play: byId("play"), studio: byId("studio"), lab: byId("lab") };
-type View = keyof typeof views;
+type View = keyof typeof tabs;
+const panels = { play: byId("play"), studio: byId("studio"), lab: byId("lab") };
+const inspectorPane = byId("inspector");
 
-const game: GameHandle = await createGame({
-  container: byId("game"),
-  mode: "educational",
-  storageNamespace: "platform",
-});
-if (game.service === null) throw new Error("The platform needs the game in educational mode");
-const service: StudioService = game.service;
+const host = await GameHost.create(byId("game"));
+const service = host.service;
 
 const roundStatus: RoundStatus = {
   get open() {
-    return game.snapshot.state !== "IDLE";
+    return host.snapshot.state !== "IDLE";
   },
-  subscribe: (listener) => game.on("state", listener),
+  subscribe: (listener) => host.onState(listener),
 };
 
 let studio: ReturnType<typeof mountStudio> | null = null;
 let lab: ReturnType<typeof mountLab> | null = null;
+let inspector: ReturnType<typeof mountInspector> | null = null;
 const reporter = workerReporter(createReportWorker());
 
 function show(view: View): void {
-  for (const key of Object.keys(views) as View[]) {
-    const on = key === view;
-    views[key].hidden = !on;
-    tabs[key].setAttribute("aria-selected", String(on));
-  }
+  const panel = view === "inspector" ? "play" : view;
+  for (const key of Object.keys(panels) as (keyof typeof panels)[])
+    panels[key].hidden = key !== panel;
+  for (const key of Object.keys(tabs) as View[])
+    tabs[key].setAttribute("aria-selected", String(key === view));
+  inspectorPane.hidden = view !== "inspector";
+  if (view === "inspector") inspector ??= mountInspector(inspectorPane, { target: host });
   if (view === "studio") {
-    game.pause();
-    studio ??= mountStudio(views.studio, {
+    host.handle.pause();
+    studio ??= mountStudio(panels.studio, {
       service,
       computeReport: reporter.computeReport,
       roundStatus,
@@ -77,9 +79,9 @@ function show(view: View): void {
       },
     });
   } else if (view === "lab") {
-    game.pause();
+    host.handle.pause();
     if (lab === null)
-      lab = mountLab(views.lab, {
+      lab = mountLab(panels.lab, {
         service,
         createWorker: createLabWorker,
         poolSize: defaultPoolSize(),
@@ -87,18 +89,15 @@ function show(view: View): void {
     // The studio may have saved or activated versions since the last visit.
     else void lab.model.refreshVersions();
   } else {
-    game.resume();
+    host.handle.resume();
   }
   history.replaceState(null, "", view === "play" ? location.pathname : `#${view}`);
 }
 
-tabs.play.addEventListener("click", () => {
-  show("play");
-});
-tabs.studio.addEventListener("click", () => {
-  show("studio");
-});
-tabs.lab.addEventListener("click", () => {
-  show("lab");
-});
-show(location.hash === "#studio" ? "studio" : location.hash === "#lab" ? "lab" : "play");
+for (const view of Object.keys(tabs) as View[]) {
+  tabs[view].addEventListener("click", () => {
+    show(view);
+  });
+}
+const initial = location.hash.slice(1);
+show(initial in tabs ? (initial as View) : "play");

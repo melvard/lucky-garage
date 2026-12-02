@@ -77,6 +77,25 @@
         flex: 1 1 auto;
         min-width: 0;
       }
+      #inspector {
+        flex: 0 0 min(560px, 48%);
+        overflow: auto;
+        background: #fbf4e4;
+        border-left: 3px solid #1d1a16;
+      }
+      #inspector[hidden] {
+        display: none;
+      }
+      @media (max-width: 800px) {
+        #play {
+          flex-direction: column;
+        }
+        #inspector {
+          flex: 1 1 50%;
+          border-left: 0;
+          border-top: 3px solid #1d1a16;
+        }
+      }
       #studio,
       #lab {
         overflow: auto;
@@ -88,6 +107,9 @@
       <h1>Lucky Garage</h1>
       <nav role="tablist" aria-label="Platform">
         <button id="tab-play" role="tab" aria-selected="true" aria-controls="play">Play</button>
+        <button id="tab-inspector" role="tab" aria-selected="false" aria-controls="play">
+          Inspector
+        </button>
         <button id="tab-studio" role="tab" aria-selected="false" aria-controls="studio">
           Studio
         </button>
@@ -97,6 +119,7 @@
     </header>
     <section id="play" class="view" role="tabpanel" aria-labelledby="tab-play">
       <div id="game"></div>
+      <aside id="inspector" aria-label="Architecture inspector" hidden></aside>
     </section>
     <section id="studio" class="view" role="tabpanel" aria-labelledby="tab-studio" hidden></section>
     <section id="lab" class="view" role="tabpanel" aria-labelledby="tab-lab" hidden></section>

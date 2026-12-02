@@ -158,7 +158,7 @@ Faults are armed with `debug.fault { kind, times, delayMs? }` and consumed where
 | `storage-failure`    | store decorator               | Next readwrite transaction aborts at commit | Nothing written; client retries; one debit                  |
 | `wallet-unavailable` | service (debit authorisation) | Round `REJECTED` before any debit           | Balance unchanged; player can spin again                    |
 
-Transport faults never apply to `debug.*` requests. Further scenarios use real operations rather than special faults: an invalid configuration is a rejected `config.save`; a refresh mid-round is a new page with the same resume token; an interrupted round can be voided by the operator (`debug.voidRound`, refunding the stake).
+Transport faults never apply to `debug.*` requests. A duplicate _request_ is injected on the client side instead (`RequestDuplicator`, educational mode only): the next `round.play` is sent twice with the same idempotency key, and the service must replay the first outcome. Further scenarios use real operations rather than special faults: an invalid configuration is a rejected `config.save`; a refresh mid-round is a new page with the same resume token; an interrupted round can be voided by the operator (`debug.voidRound`, refunding the stake). The architecture inspector runs each of these as a scenario and checks the final state ([ARCHITECTURE_INSPECTOR.md](ARCHITECTURE_INSPECTOR.md)).
 
 ## 9. Storage
 

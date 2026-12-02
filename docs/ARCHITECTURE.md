@@ -44,7 +44,7 @@ packages/
   art/      SVG sources, atlas build, generated atlases and fonts         → (none; runtime entry is data only, ADR-0033)
 apps/
   game/                standalone and iframe page                         → embed
-  platform/            game + studio (M7) + lab (M8); inspector in M9     → embed, tools
+  platform/            game + inspector (M9) + studio (M7) + lab (M8)     → embed, tools
   portfolio-example/   plain HTML host page using the built embed bundle
 ```
 
@@ -104,6 +104,7 @@ type ValidatedConfig = Brand<GameConfig, "ValidatedConfig">; // only type the ma
 - Free spins: exact per-spin expectation on the free reel set; spin count with capped retrigger solved as a finite Markov chain. Feature RTP combines trigger probability, expected spins, per-spin expectation and multiplier, with retrigger probability carried in the chain states so dependent quantities stay consistent.
 - Variance: exact for the base game; feature contribution via the law of total variance over the chain. Monte Carlo cross-checks with confidence intervals; documentation labels each figure as exact or estimated.
 - Laboratory (M8): analytic pass, exhaustive enumeration and Monte Carlo on a per-run Web Worker pool; seeded streams merged in order; export through the same report builder as `pnpm math:report`. See [MATHEMATICAL_LABORATORY.md](MATHEMATICAL_LABORATORY.md).
+- Inspector (M9): observes the game's trace and the service's records; injects faults through debug requests, a client-side request duplicator and an in-place game restart; checks wallet and round consistency after each scenario. See [ARCHITECTURE_INSPECTOR.md](ARCHITECTURE_INSPECTOR.md).
 
 ## 5. Local service protocol
 

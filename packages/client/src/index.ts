@@ -37,3 +37,5 @@ export type {
   Transport,
   TransportDiagnostic,
 } from "./transport.js";
+export { RequestDuplicator } from "./request-duplicator.js";
+export type { TraceEntry } from "./trace.js";

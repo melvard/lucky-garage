@@ -7,7 +7,7 @@ import {
   ServiceClient,
   memoryTokenStore,
 } from "@lucky-garage/client";
-import type { Presenter, TokenStore } from "@lucky-garage/client";
+import type { MessagePortLike, Presenter, TokenStore } from "@lucky-garage/client";
 import {
   Xoshiro128StarStar,
   compileModel,
@@ -114,11 +114,15 @@ export function connectPage(
     timeoutMs?: number;
     presenter?: RecordingPresenter;
     autoplayDelayMs?: number;
+    /** Wraps the client's end of the channel (e.g. a request duplicator). */
+    wrapPort?: (port: MessagePort) => MessagePortLike;
   } = {},
 ) {
   const channel = new MessageChannel();
   const stop = serveOnPort(service.host, channel.port1);
-  const transport = new PortTransport(channel.port2, { timeoutMs: options.timeoutMs ?? 1000 });
+  const transport = new PortTransport(options.wrapPort?.(channel.port2) ?? channel.port2, {
+    timeoutMs: options.timeoutMs ?? 1000,
+  });
   const client = new ServiceClient(transport, {
     retry: { attempts: 3, baseDelayMs: 1 },
   });

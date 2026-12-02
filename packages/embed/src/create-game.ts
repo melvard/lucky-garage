@@ -1,18 +1,18 @@
 import {
   GameController,
   PortTransport,
+  RequestDuplicator,
   ServiceClient,
   memoryTokenStore,
 } from "@lucky-garage/client";
 import type {
   AutoplayStopReason,
   ControllerSnapshot,
-  PresentationTransition,
   TokenStore,
-  TransportDiagnostic,
+  TraceEntry,
 } from "@lucky-garage/client";
 import { PROTOCOL_VERSION } from "@lucky-garage/domain";
-import type { RoundView, ServiceEvent } from "@lucky-garage/domain";
+import type { RequestType, RoundView } from "@lucky-garage/domain";
 import { GameView } from "@lucky-garage/render";
 import { AUTOPLAY_COUNT, AccessibilityLayer, STYLES } from "./accessibility.js";
 import { AUTOPLAY_STOP_TEXT, controlsState, stepCoinValue } from "./controls.js";
@@ -41,10 +41,21 @@ export interface CreateGameOptions {
 }
 
 /** Inspector trace: one line per client transition, request and service event. */
-export type TraceEntry =
-  | { readonly source: "client"; readonly at: number; readonly transition: PresentationTransition }
-  | { readonly source: "transport"; readonly at: number; readonly diagnostic: TransportDiagnostic }
-  | { readonly source: "service"; readonly at: number; readonly event: ServiceEvent };
+export type { TraceEntry };
+
+/** Request timeout of the game's transport (ms); a slower response counts as lost. */
+export const REQUEST_TIMEOUT_MS = 5000;
+
+/** Client-side demonstration hooks, available in `educational` mode only. */
+export interface GameDebug {
+  /** The transport's request timeout (ms). */
+  readonly requestTimeoutMs: number;
+  /**
+   * Sends the next request of one of `types` twice (same body and idempotency
+   * key, separate request id), like a double submit.
+   */
+  duplicateNextRequest(types?: readonly RequestType[]): void;
+}
 
 export interface GameEvents {
   ready: { readonly snapshot: ControllerSnapshot };
@@ -71,6 +82,8 @@ export interface GameHandle {
    * embedded portfolio game exposes no configuration access to its host.
    */
   readonly service: ServiceClient | null;
+  /** Client-side fault hooks for the inspector; null in `demo` mode. */
+  readonly debug: GameDebug | null;
   /** Spins once if the game is idle (same rules as the button). */
   spin(): Promise<boolean>;
   readonly snapshot: ControllerSnapshot;
@@ -138,7 +151,9 @@ export async function createGame(options: CreateGameOptions): Promise<GameHandle
     runAll(cleanups);
     throw error;
   }
-  const transport = new PortTransport(worker);
+  // Educational mode only: a port wrapper that can duplicate a request (inspector).
+  const duplicator = mode === "educational" ? new RequestDuplicator(worker) : null;
+  const transport = new PortTransport(duplicator ?? worker, { timeoutMs: REQUEST_TIMEOUT_MS });
   cleanups.push(() => {
     transport.close();
   });
@@ -306,6 +321,15 @@ export async function createGame(options: CreateGameOptions): Promise<GameHandle
   return {
     mode,
     service: mode === "educational" ? client : null,
+    debug:
+      duplicator === null
+        ? null
+        : {
+            requestTimeoutMs: REQUEST_TIMEOUT_MS,
+            duplicateNextRequest: (types = ["round.play", "round.freeSpin", "wallet.refill"]) => {
+              duplicator.arm(types);
+            },
+          },
     get muted() {
       return view.muted;
     },

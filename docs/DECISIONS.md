@@ -600,3 +600,47 @@ Format: each ADR states context, decision, consequences. Status is one of Accept
 **Decision.** Three chart components (horizontal stacked bars, columns, convergence line with interval band) in `packages/tools/src/lab/ui/charts.tsx`. Categorical colours come from a fixed order and were checked with a colour-vision and contrast validator. Every chart has hover tooltips and a table view with the same numbers.
 
 **Consequences.** No chart dependency (product specification: "Small in-house SVG chart components"). Two colours are below 3:1 contrast on white; value labels and table views carry the information. Dark mode is not provided (the tools have a single light theme).
+
+---
+
+## ADR-0051 — The inspector observes through the trace and acts only through debug requests
+
+**Status:** Accepted (2026-12-02, M9)
+
+**Decision.** The inspector reads the game's trace (client transitions, transport diagnostics, service events) and the service's records (`ledger.list`, `history.list`, `config.list`). It changes things only through `debug.*` requests, the client-side duplicator and the platform's restart. Its model is headless (`InspectorModel`); React renders it, like the studio and the laboratory.
+
+**Consequences.** The game has no inspector code paths; normal play behaves the same with or without the inspector. The inspector's reads are visible in the request log. Faults are cleared before and after every scenario; the operator void is enabled only while the client is in `ERROR`.
+
+---
+
+## ADR-0052 — Duplicate requests are injected on the client's port
+
+**Status:** Accepted (2026-12-02, M9)
+
+**Alternatives.** (a) A service-side fault that processes a request twice: it would not exercise the transport or the client's handling of a stray response. (b) **Wrap the client's end of the port (`RequestDuplicator`) and resend the next matching request with a new request id.**
+
+**Decision.** (b), installed only in `educational` mode. The copy has the same body and idempotency key, as a double submit would.
+
+**Consequences.** The service must replay the first outcome (tested: two `round.play` handled, one replayed, one debit) and the client must ignore the copy's response (`ignored`, `duplicate-or-late`). Request ids stay within the protocol's 64 characters.
+
+---
+
+## ADR-0053 — A page refresh is simulated by restarting the game in place
+
+**Status:** Accepted (2026-12-02, M9)
+
+**Alternatives.** (a) Reload the page: the inspector would lose its own state, and an automated check would need to survive the reload. (b) **Destroy the game (view, controller, transport, service worker) and create it again with the same storage namespace and resume token.**
+
+**Decision.** (b), by the platform's `GameHost`. Tools hold the host, not the game handle, so their service access and subscriptions survive the restart.
+
+**Consequences.** Everything that holds round state is new after the restart; only IndexedDB and the resume token carry over, as with a real reload. The page's scripts themselves are not reloaded (documented limit). Real reloads remain covered by the M3 integration tests (new service on the same database).
+
+---
+
+## ADR-0054 — Recovery is verified by a ledger consistency check
+
+**Status:** Accepted (2026-12-02, M9)
+
+**Decision.** After every scenario, `checkConsistency` verifies the ledger chain, the balance, the ledger effects each round's final state implies, at most one open round, and that the idle client agrees with the service. Scenario-specific expectations (timeouts, replays, ignored copies, recovered state) are checked in addition.
+
+**Consequences.** "Consistent final state" (roadmap, M9) is a defined, tested property rather than a visual impression. The same check is available on demand in the Wallet panel. It judges only rounds inside the ledger window it reads (200 entries in the inspector, 500 after a scenario).

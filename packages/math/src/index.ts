@@ -47,3 +47,4 @@ export {
   symbolCounts,
   symbolProbability,
 } from "./probability.js";
+export * from "./analysis/index.js";

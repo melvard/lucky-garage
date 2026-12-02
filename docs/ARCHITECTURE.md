@@ -197,10 +197,10 @@ Not used: GSAP, Spine, chart libraries, XState/Redux, CSS frameworks, router lib
 
 ## 10. Testing layers
 
-| Layer   | Approach                                                                                                           |
-| ------- | ------------------------------------------------------------------------------------------------------------------ |
-| math    | unit + property-based (`fast-check`); golden test pins the canonical config's exact RTP fraction                   |
-| service | in-process transport + `fake-indexeddb`; every fault, idempotency, recovery after simulated restart                |
-| client  | all valid and invalid state transitions                                                                            |
-| render  | timeline stepping and layout math in Vitest; visual snapshots in Playwright                                        |
-| e2e     | offline run with request guard, play, refresh mid-round, studio export/import, lab report, 50× embed mount/destroy |
+| Layer   | Approach                                                                                                                                                 |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| math    | unit + property-based (`fast-check`); exact methods cross-checked on a toy config; `pnpm test:exact` recomputes the committed exact report byte for byte |
+| service | in-process transport + `fake-indexeddb`; every fault, idempotency, recovery after simulated restart                                                      |
+| client  | all valid and invalid state transitions                                                                                                                  |
+| render  | timeline stepping and layout math in Vitest; visual snapshots in Playwright                                                                              |
+| e2e     | offline run with request guard, play, refresh mid-round, studio export/import, lab report, 50× embed mount/destroy                                       |

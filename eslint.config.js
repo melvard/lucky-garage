@@ -62,6 +62,9 @@ export default defineConfig(
       "@typescript-eslint/consistent-type-imports": "error",
       "@typescript-eslint/switch-exhaustiveness-check": "error",
       "@typescript-eslint/restrict-template-expressions": ["error", { allowNumber: true }],
+      // Conflicts with no-non-null-assertion (strict preset), which we keep:
+      // indexed reads in hot loops use an explicit `as number` instead of `!`.
+      "@typescript-eslint/non-nullable-type-assertion-style": "off",
       eqeqeq: ["error", "always"],
       "no-console": ["error", { allow: ["warn", "error"] }],
     },

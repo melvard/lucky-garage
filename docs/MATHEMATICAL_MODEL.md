@@ -6,7 +6,7 @@ This document defines the educational probability model behind Lucky Garage, sta
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Configuration | `lucky-garage.canonical`, version 1: [packages/domain/src/config/canonical.v1.json](../packages/domain/src/config/canonical.v1.json) |
 | Engine        | [packages/math](../packages/math/src)                                                                                                |
-| Status        | **M1 draft.** Rules and engine are final. Reel strips are a draft, and exact analysis (RTP, variance, enumeration) arrives in M2.    |
+| Status        | **Final (M2).** Exact figures: [docs/reports/lucky-garage.canonical-v1.md](reports/lucky-garage.canonical-v1.md).                    |
 
 > **Scope.** This is a fixed, documented, educational model using fictional credits. It is not a certified gaming system, and its random number generator is not a certified gaming RNG. The model has no adaptive behaviour: no player-, session-, balance- or time-dependent probabilities, and no engagement optimisation.
 
@@ -64,17 +64,19 @@ The canonical game has two **reel sets**: base (_L_ = 36 on every reel) and free
 
 | Symbol  | Base 1 |   2 |   3 |   4 |   5 | Free 1 |   2 |   3 |   4 |   5 |
 | ------- | -----: | --: | --: | --: | --: | -----: | --: | --: | --: | --: |
-| car     |      2 |   2 |   2 |   2 |   2 |      3 |   3 |   3 |   3 |   3 |
+| car     |      2 |   2 |   2 |   3 |   3 |      3 |   3 |   3 |   3 |   3 |
 | toolbox |      3 |   3 |   3 |   3 |   3 |      3 |   3 |   3 |   3 |   3 |
-| piston  |      3 |   3 |   3 |   3 |   3 |      4 |   3 |   3 |   3 |   3 |
-| gear    |      4 |   3 |   3 |   3 |   3 |      4 |   4 |   4 |   4 |   4 |
-| plug    |      4 |   4 |   4 |   4 |   4 |      4 |   3 |   3 |   3 |   3 |
-| oilcan  |      5 |   4 |   4 |   4 |   4 |      4 |   3 |   3 |   3 |   3 |
-| wrench  |      5 |   5 |   5 |   5 |   5 |      3 |   3 |   3 |   3 |   3 |
-| tyre    |      4 |   5 |   5 |   5 |   5 |      3 |   3 |   3 |   3 |   3 |
-| nut     |      4 |   5 |   5 |   5 |   5 |      2 |   3 |   3 |   3 |   3 |
+| piston  |      3 |   4 |   3 |   3 |   4 |      4 |   3 |   3 |   3 |   3 |
+| gear    |      4 |   3 |   4 |   3 |   3 |      4 |   4 |   4 |   4 |   4 |
+| plug    |      5 |   3 |   5 |   5 |   5 |      4 |   3 |   3 |   3 |   3 |
+| oilcan  |      3 |   6 |   4 |   5 |   4 |      4 |   3 |   3 |   3 |   3 |
+| wrench  |      5 |   3 |   5 |   4 |   4 |      3 |   3 |   3 |   3 |   3 |
+| tyre    |      3 |   6 |   3 |   5 |   4 |      3 |   3 |   3 |   3 |   3 |
+| nut     |      6 |   4 |   5 |   3 |   4 |      2 |   3 |   3 |   3 |   3 |
 | wild    |      1 |   1 |   1 |   1 |   1 |      1 |   3 |   3 |   3 |   3 |
 | scatter |      1 |   1 |   1 |   1 |   1 |      1 |   1 |   1 |   1 |   1 |
+
+The counts are chosen by hand in [strip-spec.canonical-v1.json](../packages/math/tools/strip-spec.canonical-v1.json). The order of symbols on each strip is produced by `pnpm --filter @lucky-garage/math build-strips`, a seeded shuffle that rejects arrangements with identical neighbours or with scatters or wilds closer than 3 positions. Reels 1–3 deliberately favour different low symbols (for example, nut on reel 1 and oilcan/tyre on reel 2), which lowers the chance of three-of-a-kind and therefore the hit frequency.
 
 **Validation rules** (`validateConfig`, [validate.ts](../packages/domain/src/config/validate.ts)) include `reel.unknown-symbol` and `reel.scatter-spacing`. The second requires any two scatters on a strip to be at least 3 positions apart (circularly), so a reel never shows more than one scatter.
 
@@ -91,9 +93,9 @@ Stops `[0, 5, 10, 20, 35]` on the base reels. Reel 5 is stopped at its last posi
   "stops": [0, 5, 10, 20, 35],
   "expect": {
     "rows": [
-      ["car", "nut", "wrench", "nut", "scatter"],
-      ["wrench", "plug", "oilcan", "gear", "oilcan"],
-      ["piston", "piston", "wrench", "piston", "nut"]
+      ["toolbox", "toolbox", "plug", "oilcan", "tyre"],
+      ["scatter", "piston", "piston", "wrench", "oilcan"],
+      ["car", "nut", "toolbox", "gear", "plug"]
     ],
     "lineWins": [],
     "scatter": { "count": 1, "pay": 0, "freeSpinsAwarded": 0 },
@@ -393,49 +395,101 @@ A **round** is one base spin plus, if triggered, the whole feature (`playRound` 
 W_round = W_base + Σ W_free_i
 ```
 
-## 11. Expected value, RTP, volatility and hit frequency (definitions)
+## 11. Expected value, RTP, volatility and hit frequency
 
-Let _W_ be the total coins won in a round and _B_ = 20 the stake in coins.
+Let _W_ be the total coins won in a round (base spin plus any free spins) and _B_ = 20 the stake in coins.
 
-| Measure                         | Definition                                                |
-| ------------------------------- | --------------------------------------------------------- |
-| Expected value                  | _E[W] = Σ_w w · P(W = w)_                                 |
-| RTP (theoretical return)        | _RTP = E[W] / B_                                          |
-| Base / feature split            | _E[W] = E[W_base] + P(trigger) · E[W_feature \| trigger]_ |
-| Variance                        | _Var(W/B) = E[(W/B)²] − RTP²_                             |
-| Volatility (standard deviation) | _σ = √Var(W/B)_, in units of the stake                    |
-| Hit frequency                   | _P(W > 0)_, probability that a round returns any win      |
+| Measure                         | Definition                                                                           |
+| ------------------------------- | ------------------------------------------------------------------------------------ |
+| Expected value                  | _E[W] = Σ_w w · P(W = w)_                                                            |
+| RTP (theoretical return)        | _RTP = E[W] / B_                                                                     |
+| Base / feature split            | _E[W] = E[W_base] + Σ_a P(award a) · E[F_a]_                                         |
+| Variance                        | _Var(W/B) = E[(W/B)²] − RTP²_                                                        |
+| Volatility (standard deviation) | _σ = √Var(W/B)_, in units of the stake                                               |
+| Hit frequency                   | _P(W_base > 0 or free spins awarded)_: the round pays something or awards free spins |
 
-### Exact calculation (M2)
+**Volatility bands** used in this project (by σ per round, × stake): low < 4, medium 4–10, high 10–20, very high ≥ 20. These are a documented convention for this project, not an industry standard.
 
-- **Base game:** exact by enumerating all 36⁵ stop vectors, and independently by a per-line analytical count; the two must agree exactly.
-- **Feature:** the expected win of one free spin is exact by enumerating the 32⁵ free stop vectors. The number of spins under capped retriggers forms a finite Markov chain over _(remaining, retriggers)_, solved exactly.
-- All quantities are computed as `Rational`s and pinned by a golden test.
+### Results (exact)
 
-### Monte Carlo (M2)
+| Measure                                 | Value                                                                |
+| --------------------------------------- | -------------------------------------------------------------------- |
+| **RTP**                                 | **96.1684%**                                                         |
+| — base game                             | 71.7090% (exact: E[W_base] = 3387475/236196 coins)                   |
+| — free spins                            | 24.4594%                                                             |
+| Hit frequency                           | 31.56%                                                               |
+| Free spins triggered                    | 1 in 196.5 rounds (8 spins: 605/124416; 12: 55/248832; 20: 1/248832) |
+| Expected free spins per trigger         | 8.691                                                                |
+| Expected win per free spin (×2 applied) | 58001725/524288 ≈ 110.63 coins                                       |
+| Retrigger probability per free spin     | 0.7124%                                                              |
+| σ per round (× stake)                   | 5.938 (**medium**)                                                   |
+| Largest base spin win                   | 5,515 coins (275.75 × bet)                                           |
+
+The full report with every exact fraction is generated at [docs/reports/lucky-garage.canonical-v1.json](reports/lucky-garage.canonical-v1.json) ([readable version](reports/lucky-garage.canonical-v1.md)). Exact RTP and variance are fractions with hundreds of digits, because free-spin probabilities have denominator 32⁵ = 2²⁵ and the feature compounds them over up to 80 spins.
+
+### Method 1: exhaustive enumeration
+
+All 60,466,176 base and 33,554,432 free stop vectors are evaluated ([enumerate.ts](../packages/math/src/analysis/enumerate.ts)), using an allocation-free evaluator ([tables.ts](../packages/math/src/analysis/tables.ts)). A property test checks it against `evaluateSpin` on random stops. The result is an exact histogram `count[scatterCount][win]`. Its sums Σw and Σw² per class are taken in `bigint`. The work is split by reel-1 stop and runs on worker threads; it takes about 6 s on 8 cores.
+
+### Method 2: analytic expectation
+
+Each reel stops uniformly on a circular strip, so the symbol in **any fixed row** of reel _r_ has the same distribution, _c_r(x)/L_r_. Reels are independent, so every payline has the same expected win:
+
+```text
+E[line] = Σ_{x₁…x₅} lineWin(x₁…x₅) · Π_r c_r(x_r) / L_r            (11⁵ weighted tuples)
+E[spin] = m · ( 20 · E[line] + Σ_k P(K = k) · scatterPay(k) · B )
+```
+
+Linearity of expectation makes this correct even though paylines share positions. _K_, the number of visible scatters, is a sum of independent per-reel indicators with _P = 3·c_r(scatter)/L_r_; its distribution is a convolution over the reels. See [analytic.ts](../packages/math/src/analysis/analytic.ts).
+
+**Both methods must agree exactly**, as fractions. The report tool fails otherwise. A consequence worth noting: **expected values depend only on symbol counts, not on strip order.** Strip order changes how symbols line up across rows of the same reel, so it affects variance and hit frequency but never RTP. A test checks this on reversed strips.
+
+### Free spins: a Markov chain
+
+State _(n, r)_ = (spins remaining, retriggers used). Free spins are grouped into classes _j_ by the spins they would add (0, 8, 12, 20). Each class has _p_j_, _S1_j = E[w·1{j}]_ and _S2_j = E[w²·1{j}]_ from the free enumeration.
+
+```text
+E[F(n,r)]  = Σ_j  S1_j + p_j · E[F(next)]
+E[F(n,r)²] = Σ_j  S2_j + 2·S1_j·E[F(next)] + p_j · E[F(next)²]
+next = (n − 1 + award_j, r + 1) if award_j > 0 and r < 3, else (n − 1, r)
+```
+
+The second line holds because, given _j_, the spin's win and the rest of the feature are independent. The chain terminates because every step lowers _n_ or raises _r_ ≤ 3. It is solved bottom-up in exact rationals ([feature-chain.ts](../packages/math/src/analysis/feature-chain.ts)). Tests check it against a hand-computed chain and against the closed form _E[F] = aμ_, _E[F²] = a·E[w²] + a(a−1)μ²_ when retriggers are off.
+
+### Combining base and feature
+
+Given the base spin's scatter class, _W_base_ and the feature win are independent:
+
+```text
+E[W]  = (1/N) Σ_k [ ΣW_b,k + n_k · E[F_{a_k}] ]
+E[W²] = (1/N) Σ_k [ ΣW_b,k² + 2 · ΣW_b,k · E[F_{a_k}] + n_k · E[F_{a_k}²] ]
+```
+
+See [exact.ts](../packages/math/src/analysis/exact.ts).
+
+### Method 3: Monte Carlo (estimate)
 
 With _N_ simulated rounds, sample mean _x̄_ and sample standard deviation _s_ of _W/B_:
 
 ```text
 standard error   SE = s / √N
-95% interval     x̄ ± 1.96 · SE
+95% interval     x̄ ± 1.96 · SE              (hit frequency: Wilson score interval)
 ```
 
-A simulation estimate is evidence, not proof: it differs from the exact value by sampling noise of order _SE_. M2 checks that the exact RTP lies inside the simulated interval.
+A simulation estimate is evidence, not proof: it differs from the exact value by sampling noise of order _SE_. The report simulates 100,000,000 rounds in 40 independent Xoshiro128** streams with fixed seeds. It requires the exact RTP and the exact base RTP to lie within the 99.9% interval (|z| ≤ 3.29). Current result: RTP 96.0666% ± 0.1158%, so the exact value has z = −1.72. Base game z = −0.02.
 
-### Draft figures (M1, estimates only)
+**Skew matters.** Round wins are heavily right-skewed: rare features pay over 900 × bet. A finite sample usually contains fewer of those rare wins than average, so simulated RTP tends to come out slightly low, and the normal approximation behind the interval is only approximate. An earlier 10,000,000-round run gave z = −2.74; a 100,000,000-round run with different seeds gave z = −0.62. This is why the report uses 100 million rounds and a 99.9% threshold.
 
-From 1,000,000 simulated rounds with seed 42 on the draft strips. These are **not** final values.
+The simulator ([monte-carlo.ts](../packages/math/src/analysis/monte-carlo.ts)) uses the fast evaluator but consumes random numbers exactly like `playRound`. A test confirms that both produce identical rounds from the same stream.
 
-| Measure                         | Estimate                        |
-| ------------------------------- | ------------------------------- |
-| RTP                             | ≈ 93.85% (95% interval ± 1.11%) |
-| of which base game / free spins | ≈ 70.3% / 23.5%                 |
-| Hit frequency                   | ≈ 33.0%                         |
-| Free spins trigger              | ≈ 1 in 199 rounds               |
-| σ per round (× stake)           | ≈ 5.7                           |
+### Reproducing the figures
 
-Tuning targets for M2: RTP ≈ 96%, hit frequency 28–32%, medium volatility.
+```bash
+pnpm math:report      # recompute and write docs/reports/*.json and *.md (~40 s)
+pnpm test:exact       # recompute and fail if the committed report differs
+```
+
+The fast test suite also fails if the committed report was produced from a different configuration (SHA-256), or if its expectations differ from the analytic method.
 
 ## 12. Random number generation
 
@@ -449,22 +503,22 @@ _Tests:_ `rng.test.ts` covers reference outputs (11520, 0, 5927040 from state [1
 
 ## 13. Concept map
 
-| Concept                                        | Implementation                                 | Tests                                       |
-| ---------------------------------------------- | ---------------------------------------------- | ------------------------------------------- |
-| Symbol definitions                             | `domain/config/schema.ts`, `math/model.ts`     | `model.test.ts`, `validate.test.ts`         |
-| Reel strips                                    | `schema.ts` (`ReelStripSchema`), `validate.ts` | `validate.test.ts`                          |
-| Reel stops                                     | `window.ts`, `round.ts` (`drawStops`)          | `window.test.ts`, `round.test.ts`           |
-| Visible windows                                | `window.ts`                                    | `window.test.ts`, docs examples             |
-| Probability distributions                      | `probability.ts`, `rational.ts`                | `probability.test.ts`, `rational.test.ts`   |
-| Paylines                                       | `lines.ts`                                     | `lines.test.ts`, `validate.test.ts`         |
-| Paytables                                      | `model.ts`, `lines.ts`, `spin.ts`              | `lines.test.ts`, `spin.test.ts`             |
-| Wild symbols                                   | `lines.ts`                                     | `lines.test.ts` (including a property test) |
-| Scatter symbols                                | `spin.ts`                                      | `spin.test.ts`                              |
-| Multipliers                                    | `spin.ts`                                      | `spin.test.ts`, docs examples               |
-| Bonus states                                   | `feature.ts`                                   | `feature.test.ts`                           |
-| Retriggers                                     | `feature.ts`                                   | `feature.test.ts`                           |
-| Expected value, RTP, volatility, hit frequency | M2                                             | M2                                          |
-| Outcome enumeration                            | M2                                             | M2                                          |
-| Monte Carlo                                    | M2 (`playRound` is the round simulator)        | `round.test.ts`                             |
+| Concept                                        | Implementation                                 | Tests                                                   |
+| ---------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------- |
+| Symbol definitions                             | `domain/config/schema.ts`, `math/model.ts`     | `model.test.ts`, `validate.test.ts`                     |
+| Reel strips                                    | `schema.ts` (`ReelStripSchema`), `validate.ts` | `validate.test.ts`                                      |
+| Reel stops                                     | `window.ts`, `round.ts` (`drawStops`)          | `window.test.ts`, `round.test.ts`                       |
+| Visible windows                                | `window.ts`                                    | `window.test.ts`, docs examples                         |
+| Probability distributions                      | `probability.ts`, `rational.ts`                | `probability.test.ts`, `rational.test.ts`               |
+| Paylines                                       | `lines.ts`                                     | `lines.test.ts`, `validate.test.ts`                     |
+| Paytables                                      | `model.ts`, `lines.ts`, `spin.ts`              | `lines.test.ts`, `spin.test.ts`                         |
+| Wild symbols                                   | `lines.ts`                                     | `lines.test.ts` (including a property test)             |
+| Scatter symbols                                | `spin.ts`                                      | `spin.test.ts`                                          |
+| Multipliers                                    | `spin.ts`                                      | `spin.test.ts`, docs examples                           |
+| Bonus states                                   | `feature.ts`                                   | `feature.test.ts`                                       |
+| Retriggers                                     | `feature.ts`                                   | `feature.test.ts`                                       |
+| Expected value, RTP, volatility, hit frequency | `analysis/exact.ts`, `analysis/analytic.ts`    | `analysis.test.ts`, `report.test.ts`, `pnpm test:exact` |
+| Outcome enumeration                            | `analysis/enumerate.ts`, `analysis/tables.ts`  | `analysis.test.ts`                                      |
+| Monte Carlo                                    | `analysis/monte-carlo.ts`, `round.ts`          | `analysis.test.ts`, `round.test.ts`                     |
 
 Every `json worked-example` block in this document is executed by `packages/math/test/docs-examples.test.ts`. If the rules or configuration change, the documentation fails the build until it is updated.

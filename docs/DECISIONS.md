@@ -231,3 +231,41 @@ Format: each ADR states context, decision, consequences. Status is one of Accept
 - The free-spins multiplier (×2) applies to line and scatter wins. Retriggers are capped at 3 per feature; capped triggers still pay their scatter win.
 
 **Consequences.** Rules are fully specified in `GAME_RULES.md` and `MATHEMATICAL_MODEL.md`. Strip composition and exact pays remain open to tuning in M2.
+
+---
+
+## ADR-0021 — Exact analysis by two independent methods; slow check separated
+
+**Status:** Accepted (2026-12-02, M2)
+
+**Context.** The lab and the documentation must present exact theoretical figures, and they must be verifiable rather than asserted.
+
+**Decision.**
+
+- Expectations are computed by exhaustive enumeration of every stop vector and, independently, analytically from per-reel symbol counts. The two must be equal as exact fractions.
+- Variance, hit frequency and distributions come from enumeration; the free-spins feature is an exact Markov chain over (spins remaining, retriggers used).
+- Monte Carlo (100,000,000 rounds, 40 fixed-seed streams) must contain the exact RTP and base RTP within its 99.9% interval.
+- Results are written to a deterministic report (`docs/reports/<id>-v<version>.json/.md`) by `pnpm math:report`. `pnpm test:exact` (~40 s, run in CI) recomputes it and requires byte equality. The default `pnpm test` stays fast: it proves the methods agree on a small toy configuration, and it checks that the committed report matches the current configuration (SHA-256) and the analytic expectations.
+- Node-side tools run TypeScript through `tsx`. esbuild's install script is denied (`allowBuilds: esbuild: false`); its platform binary ships as an optional dependency.
+
+**Consequences.** The published RTP is a theorem about the configuration, cross-checked three ways. Changing the configuration without regenerating the report fails the fast test suite.
+
+---
+
+## ADR-0022 — Definitions of hit frequency and volatility bands
+
+**Status:** Accepted (2026-12-02, M2)
+
+**Decision.** A round is a hit if it pays a win or awards free spins. Volatility bands use σ of the round win per stake: low < 4, medium 4–10, high 10–20, very high ≥ 20.
+
+**Consequences.** Hit frequency is exact without assumptions about the paytable. The bands are a project convention, stated wherever they are shown.
+
+---
+
+## ADR-0023 — Canonical v1 tuning
+
+**Status:** Accepted (2026-12-02, M2)
+
+**Decision.** Symbol counts per reel were set by hand in `packages/math/tools/strip-spec.canonical-v1.json`, with reels 1–3 favouring different low symbols to reduce hit frequency; the paytable from M1 is unchanged. Result: RTP 96.1684%, hit frequency 31.56%, σ 5.94 (medium), free spins 1 in 196.5 rounds.
+
+**Consequences.** Meets the targets (RTP ≈ 96%, hit frequency 28–32%, medium volatility). No automated optimiser was used (ADR-0008).

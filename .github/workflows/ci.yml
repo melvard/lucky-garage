@@ -29,6 +29,20 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test:coverage
 
+  exact:
+    name: Exact mathematical report
+    runs-on: ubuntu-latest
+    needs: verify
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:exact
+
   e2e:
     name: End-to-end (offline guard)
     runs-on: ubuntu-latest

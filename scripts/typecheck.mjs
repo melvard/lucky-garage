@@ -21,7 +21,7 @@ for (const root of ["packages", "apps"]) {
   if (!existsSync(root)) continue;
   for (const entry of readdirSync(root, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
-    for (const rel of ["tsconfig.json", "test/tsconfig.json"]) {
+    for (const rel of ["tsconfig.json", "test/tsconfig.json", "tools/tsconfig.json"]) {
       const path = join(root, entry.name, rel);
       if (existsSync(path)) projects.push(path);
     }

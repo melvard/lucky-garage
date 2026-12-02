@@ -19,7 +19,9 @@
     "test:e2e": "playwright test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test"
+    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
+    "math:report": "pnpm --filter @lucky-garage/math report",
+    "test:exact": "pnpm --filter @lucky-garage/math report:check"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

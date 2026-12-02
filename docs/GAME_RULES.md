@@ -4,7 +4,7 @@ These are the player-facing rules of the canonical configuration (`lucky-garage.
 
 > **Fictional credits only.** Lucky Garage is an educational demonstration. Credits have no monetary value and cannot be bought, won or withdrawn.
 
-> **Draft.** Reel strips are a draft (M1). Pay values may still change slightly when the model is tuned to its target return in milestone M2. The theoretical return will be published here once computed exactly.
+> **Theoretical return (RTP): 96.17%.** Over a very large number of rounds, the game returns on average 96.17% of the amounts staked; any individual session can differ greatly. About 31.6% of rounds pay a win or award free spins, and free spins are triggered on average once every 197 rounds. These figures are computed exactly ([report](reports/lucky-garage.canonical-v1.md)).
 
 ## Overview
 

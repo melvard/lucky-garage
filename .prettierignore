@@ -4,3 +4,4 @@ playwright-report/
 test-results/
 **/dist/
 packages/domain/src/config/*.json
+docs/reports/

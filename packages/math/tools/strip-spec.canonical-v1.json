@@ -1,0 +1,142 @@
+{
+  "description": "Symbol counts per reel for the canonical v1 strips. build-strips.ts arranges them with a seeded shuffle under the spacing constraints and writes them into the configuration.",
+  "seed": 1,
+  "minSpacing": {
+    "scatter": 3,
+    "wild": 3
+  },
+  "base": [
+    {
+      "car": 2,
+      "toolbox": 3,
+      "piston": 3,
+      "gear": 4,
+      "plug": 5,
+      "oilcan": 3,
+      "wrench": 5,
+      "tyre": 3,
+      "nut": 6,
+      "wild": 1,
+      "scatter": 1
+    },
+    {
+      "car": 2,
+      "toolbox": 3,
+      "piston": 4,
+      "gear": 3,
+      "plug": 3,
+      "oilcan": 6,
+      "wrench": 3,
+      "tyre": 6,
+      "nut": 4,
+      "wild": 1,
+      "scatter": 1
+    },
+    {
+      "car": 2,
+      "toolbox": 3,
+      "piston": 3,
+      "gear": 4,
+      "plug": 5,
+      "oilcan": 4,
+      "wrench": 5,
+      "tyre": 3,
+      "nut": 5,
+      "wild": 1,
+      "scatter": 1
+    },
+    {
+      "car": 3,
+      "toolbox": 3,
+      "piston": 3,
+      "gear": 3,
+      "plug": 5,
+      "oilcan": 5,
+      "wrench": 4,
+      "tyre": 5,
+      "nut": 3,
+      "wild": 1,
+      "scatter": 1
+    },
+    {
+      "car": 3,
+      "toolbox": 3,
+      "piston": 4,
+      "gear": 3,
+      "plug": 5,
+      "oilcan": 4,
+      "wrench": 4,
+      "tyre": 4,
+      "nut": 4,
+      "wild": 1,
+      "scatter": 1
+    }
+  ],
+  "free": [
+    {
+      "car": 3,
+      "toolbox": 3,
+      "piston": 4,
+      "gear": 4,
+      "plug": 4,
+      "oilcan": 4,
+      "wrench": 3,
+      "tyre": 3,
+      "nut": 2,
+      "wild": 1,
+      "scatter": 1
+    },
+    {
+      "car": 3,
+      "toolbox": 3,
+      "piston": 3,
+      "gear": 4,
+      "plug": 3,
+      "oilcan": 3,
+      "wrench": 3,
+      "tyre": 3,
+      "nut": 3,
+      "wild": 3,
+      "scatter": 1
+    },
+    {
+      "car": 3,
+      "toolbox": 3,
+      "piston": 3,
+      "gear": 4,
+      "plug": 3,
+      "oilcan": 3,
+      "wrench": 3,
+      "tyre": 3,
+      "nut": 3,
+      "wild": 3,
+      "scatter": 1
+    },
+    {
+      "car": 3,
+      "toolbox": 3,
+      "piston": 3,
+      "gear": 4,
+      "plug": 3,
+      "oilcan": 3,
+      "wrench": 3,
+      "tyre": 3,
+      "nut": 3,
+      "wild": 3,
+      "scatter": 1
+    },
+    {
+      "car": 3,
+      "toolbox": 3,
+      "piston": 3,
+      "gear": 4,
+      "plug": 3,
+      "oilcan": 3,
+      "wrench": 3,
+      "tyre": 3,
+      "nut": 3,
+      "wild": 3,
+      "scatter": 1
+    }
+  ]
+}

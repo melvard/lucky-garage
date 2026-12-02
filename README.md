@@ -11,7 +11,7 @@ The platform consists of four connected products:
 | Configuration studio    | Visual editing, validation, versioning and diffing of game configurations                              |
 | Architecture inspector  | Live view of events, state machines, service requests and fictional wallet transactions                |
 
-> **Status:** Milestone M0 (foundation). See [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status:** M2 complete: exact mathematical model (RTP 96.1684%, [report](docs/reports/lucky-garage.canonical-v1.md)). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Requirements
 
@@ -59,6 +59,7 @@ Allowed dependencies between packages are defined once in [`tooling/architecture
 - [Architecture](docs/ARCHITECTURE.md)
 - [Decisions (ADRs)](docs/DECISIONS.md)
 - [Roadmap](docs/ROADMAP.md)
+- [Game rules](docs/GAME_RULES.md) and [mathematical model](docs/MATHEMATICAL_MODEL.md)
 
 ## Responsible design
 

@@ -18,10 +18,14 @@ export {
 } from "./presentation-rules.js";
 export type { WinPresentation } from "./presentation-rules.js";
 export {
+  MOTION_BLUR,
   NORMAL_TIMING,
   REDUCED_MOTION_TIMING,
+  TURBO_TIMING,
   mod,
+  motionBlurStrength,
   positionAt,
+  reelSpeed,
   spinDuration,
   travelDistance,
   visibleSymbols,

@@ -1,5 +1,6 @@
 import {
   Application,
+  BlurFilterPass,
   Container,
   Graphics,
   NineSliceSprite,
@@ -39,7 +40,15 @@ import {
   winLabel,
   winPresentation,
 } from "./presentation-rules.js";
-import { mod, positionAt, spinDuration, travelDistance, visibleSymbols } from "./reel-motion.js";
+import {
+  mod,
+  motionBlurStrength,
+  positionAt,
+  reelSpeed,
+  spinDuration,
+  travelDistance,
+  visibleSymbols,
+} from "./reel-motion.js";
 import { sampleClip } from "./rig/clip.js";
 import { MASCOT_CLIPS, MASCOT_RIG } from "./rig/mascot.js";
 import type { MascotClip } from "./rig/mascot.js";
@@ -119,6 +128,9 @@ interface LiveParticle {
 interface Scene {
   readonly root: Container;
   readonly cells: Cell[][];
+  /** One container per reel, so each can carry its own motion blur. */
+  readonly reelLayers: Container[];
+  readonly reelBlurs: BlurFilterPass[];
   readonly lines: Graphics;
   readonly fx: Container;
   readonly mascot: RigView | null;
@@ -261,14 +273,19 @@ export class GameView implements Presenter {
         const from = this.positions[reel] ?? 0;
         const target = spin.stops[reel] ?? 0;
         const distance = travelDistance(from, target, strip.length, pace.reel.minSymbols);
+        const duration = spinDuration(reel, pace.reel);
+        const easing = pace.motion ? ease.outBack : ease.outCubic;
         await this.timeline.tween(
-          spinDuration(reel, pace.reel),
+          duration,
+          // Raw progress (linear timeline), eased here so the speed can be measured too.
           (t) => {
-            this.positions[reel] = positionAt(from, distance, t);
+            this.positions[reel] = positionAt(from, distance, easing(t));
             this.drawReel(reel);
+            // Motion blur from the reel's speed alone (ADR-0058); none with reduced motion.
+            if (pace.motion) this.setReelBlur(reel, reelSpeed(easing, t, distance, duration), t);
           },
-          pace.motion ? ease.outBack : ease.outCubic,
         );
+        this.setReelBlur(reel, 0, 1);
         this.sound("reelStop");
       }),
     );
@@ -397,9 +414,7 @@ export class GameView implements Presenter {
     this.timeline.cancelAll();
     this.mascotPlayer.stop();
     this.audio.destroy();
-    this.scene?.mascot?.destroy();
-    this.scene?.root.destroy({ children: true });
-    this.scene = null;
+    this.destroyScene();
     this.particles = [];
     this.symbolAnims = [];
     this.app.destroy({ removeView: true }, { children: true });
@@ -569,6 +584,16 @@ export class GameView implements Presenter {
 
   // ── Scene ────────────────────────────────────────────────────────────────
 
+  private destroyScene(): void {
+    const scene = this.scene;
+    if (scene === null) return;
+    scene.mascot?.destroy();
+    scene.root.destroy({ children: true });
+    // Filters are not owned by their containers.
+    for (const blur of scene.reelBlurs) blur.destroy();
+    this.scene = null;
+  }
+
   private destroyOwnTextures(): void {
     for (const texture of this.ownTextures) texture.destroy(true);
     this.ownTextures = [];
@@ -576,9 +601,7 @@ export class GameView implements Presenter {
 
   private setConfig(config: GameConfig): void {
     this.config = config;
-    this.scene?.mascot?.destroy();
-    this.scene?.root.destroy({ children: true });
-    this.scene = null;
+    this.destroyScene();
     this.destroyOwnTextures();
     this.textures = new Map(
       config.symbols.map((s) => {
@@ -603,9 +626,7 @@ export class GameView implements Presenter {
   }
 
   private buildScene(): void {
-    this.scene?.mascot?.destroy();
-    this.scene?.root.destroy({ children: true });
-    this.scene = null;
+    this.destroyScene();
     for (const { sprite } of this.particles) sprite.destroy();
     this.particles = [];
     this.symbolAnims = [];
@@ -638,10 +659,16 @@ export class GameView implements Presenter {
       .rect(L.reels.x, L.reels.y, L.reels.width, L.reels.height)
       .fill(0xffffff);
     reelsLayer.mask = mask;
-    const cells = Array.from({ length: REELS }, () =>
+    const reelLayers = Array.from({ length: REELS }, () => reelsLayer.addChild(new Container()));
+    // Vertical only, one pass set per reel; attached only while that reel moves fast.
+    const reelBlurs = reelLayers.map(
+      () =>
+        new BlurFilterPass({ horizontal: false, strength: 0, quality: 4, resolution: "inherit" }),
+    );
+    const cells = reelLayers.map((layer) =>
       Array.from({ length: ROWS + 1 }, () => {
         const cell = makeCell();
-        reelsLayer.addChild(cell.root);
+        layer.addChild(cell.root);
         return cell;
       }),
     );
@@ -694,6 +721,8 @@ export class GameView implements Presenter {
     this.scene = {
       root,
       cells,
+      reelLayers,
+      reelBlurs,
       lines,
       fx,
       mascot,
@@ -858,6 +887,28 @@ export class GameView implements Presenter {
   private click(): void {
     this.audio.unlock();
     this.sound("click");
+  }
+
+  /** Attaches the reel's blur only while it is visible, so a resting reel costs nothing. */
+  private setReelBlur(reel: number, symbolsPerSecond: number, progress: number): void {
+    const layer = this.scene?.reelLayers[reel];
+    const blur = this.scene?.reelBlurs[reel];
+    if (layer === undefined || blur === undefined) return;
+    // Strength in screen pixels: the cell height as drawn.
+    const strength = motionBlurStrength(
+      symbolsPerSecond,
+      this.layout.cell.height * this.layout.scale,
+      progress,
+    );
+    // Typed as an array, but undefined at run time until filters are first set.
+    const current = layer.filters as readonly unknown[] | null | undefined;
+    const attached = (current?.length ?? 0) > 0;
+    if (strength < 0.5) {
+      if (attached) layer.filters = null;
+      return;
+    }
+    blur.strength = strength;
+    if (!attached) layer.filters = [blur];
   }
 
   private drawAllReels(): void {

@@ -680,3 +680,15 @@ Format: each ADR states context, decision, consequences. Status is one of Accept
 **Decision.** The example's build generates one root worker that caches the host page and `game/`, and its iframe URL carries `sw=off`, which makes the game page skip its own registration. Standalone visits to the game page still register the game's worker.
 
 **Consequences.** One cache per site in the example. A host that skips the parameter still works, with a duplicate cache.
+
+---
+
+## ADR-0058 — Reel motion blur from speed, with a real-time filter
+
+**Status:** Accepted (2026-12-03)
+
+**Alternatives.** (a) Pre-blurred symbol textures swapped in at speed, the classic approach: a second atlas set (about 1 MB more) and a visible switch between sharp and blurred art. (b) **A vertical Gaussian blur pass per reel whose strength follows the reel's current speed.**
+
+**Decision.** (b). Speed comes from the spin's own easing (`reelSpeed`), so the blur is a function of the timing alone and shows nothing about the outcome. It starts above 10 symbols per second, is capped at 10% of the cell height, and fades out over the last 12% of each reel's spin, so every stop is read sharp. Off with reduced motion.
+
+**Consequences.** Five extra filter passes on the GPU while reels are fast, none at rest. The spin tween now runs on raw progress and applies the easing itself, which also lets the view compute the speed. Tests cover the onset, cap, monotonicity, fade-out for any travel distance, and sharp stops at every pace.

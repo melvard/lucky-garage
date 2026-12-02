@@ -3,7 +3,7 @@
 A self-contained, offline-capable slot game engineering platform built as a software engineering portfolio project. It uses **fictional credits only**: there is no real money, payment, deposit, withdrawal or external casino service.
 
 <p align="center">
-  <img src="docs/images/spin.gif" alt="A round of Lucky Garage: the reels spin and stop, a winning line is outlined and the mascot reacts" width="720" />
+  <img src="docs/images/spin.gif" alt="A round of Lucky Garage: the reels spin with motion blur and stop sharp, a winning line is outlined and the mascot reacts" width="720" />
 </p>
 
 The platform consists of four connected products:

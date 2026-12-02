@@ -14,6 +14,7 @@ M6 turns the vertical slice into a presented game. Everything here sits in `pack
 | Win and big win (≥ 10× stake) celebrate after the reels have stopped                                             | `presentRoundEnd`                                                              |
 | Counting animations end on the exact amount                                                                      | `presentFeatureOutro` count-up sets the final value explicitly                 |
 | Cosmetic randomness (particles) is seeded by the round id, separate from the game RNG                            | `effects.ts` (`cosmeticRandom`, `seedFrom`)                                    |
+| Motion blur depends only on the reel's speed (the timing), never on the outcome, and every stop is drawn sharp   | `motionBlurStrength`, `reelSpeed`; `reel-motion.test.ts` (ADR-0058)            |
 
 ## 2. Bone rig (`render/src/rig/`)
 
@@ -43,6 +44,7 @@ Placement: landscape in the left gutter, standing on the HUD line; portrait in t
 - Each reel cell is `root → body (clip transform) → fitted (aspect fit) → sprite + eyelids`.
 - Win clips (`symbol-clips.ts`, same clip format): high symbols hop, squash on landing and wiggle; low symbols squash and stretch; wild and scatter grow and rock. Only symbols in a paid line or a paying scatter animate.
 - Living symbols (the four high symbols, wild, scatter) blink: lids drawn from eye positions exported by the art build (`MANIFEST.symbolEyes`). Each cell blinks 140 ms per 3.7 s at a phase given by its position, so the grid never blinks together; no blinking while reels move or with reduced motion.
+- Motion blur: each reel is its own container with a vertical blur pass (`BlurFilterPass`, quality 4, at the screen's resolution). Its strength follows the reel's speed, measured from the eased spin progress: none below 10 symbols per second, rising to 10% of the drawn cell height at 35 symbols per second, and fading to zero over the last 12% of the reel's spin, so stops and the settle after them are sharp. The filter is attached only while the reel is blurred; a resting reel costs nothing. Normal and turbo pace only (none with reduced motion).
 - Win lines draw in over 280 ms (140 ms turbo, instant reduced).
 - Particles (`effects.ts`): star sparkles at winning cells and around the feature banner, a coin shower for a big win; at most 80 alive; off with reduced motion.
 

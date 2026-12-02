@@ -1,10 +1,15 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  MOTION_BLUR,
   NORMAL_TIMING,
   REDUCED_MOTION_TIMING,
+  TURBO_TIMING,
+  ease,
   mod,
+  motionBlurStrength,
   positionAt,
+  reelSpeed,
   spinDuration,
   travelDistance,
   visibleSymbols,
@@ -48,5 +53,73 @@ describe("reel motion", () => {
       }
     }
     expect(spinDuration(4, REDUCED_MOTION_TIMING)).toBeLessThan(spinDuration(4, NORMAL_TIMING) / 2);
+  });
+});
+
+describe("reel motion blur", () => {
+  it("is zero below the onset speed and capped at the maximum", () => {
+    expect(motionBlurStrength(0, 200)).toBe(0);
+    expect(motionBlurStrength(MOTION_BLUR.onset, 200)).toBe(0);
+    expect(motionBlurStrength(-MOTION_BLUR.onset / 2, 200)).toBe(0);
+    const max = MOTION_BLUR.maxCellFraction * 200;
+    expect(motionBlurStrength(MOTION_BLUR.full, 200)).toBeCloseTo(max);
+    expect(motionBlurStrength(MOTION_BLUR.full * 10, 200)).toBeCloseTo(max);
+    expect(motionBlurStrength(-MOTION_BLUR.full, 200)).toBeCloseTo(max);
+  });
+
+  it("grows monotonically with speed", () => {
+    fc.assert(
+      fc.property(
+        fc.double({ min: 0, max: 100, noNaN: true }),
+        fc.double({ min: 0, max: 100, noNaN: true }),
+        (a, b) => {
+          const [lo, hi] = a <= b ? [a, b] : [b, a];
+          expect(motionBlurStrength(lo, 170)).toBeLessThanOrEqual(
+            motionBlurStrength(hi, 170) + 1e-9,
+          );
+        },
+      ),
+    );
+  });
+
+  it("measures speed from the eased progress", () => {
+    // Linear: 30 symbols in 1 s is 30 symbols per second everywhere.
+    expect(reelSpeed((t) => t, 0.5, 30, 1000)).toBeCloseTo(30, 6);
+    // outCubic: 3× the mean speed at the start, 0 at the end.
+    expect(reelSpeed(ease.outCubic, 0, 18, 900)).toBeCloseTo(3 * 20, 0);
+    expect(Math.abs(reelSpeed(ease.outCubic, 1, 18, 900))).toBeLessThan(0.1);
+    expect(reelSpeed((t) => t, 0.5, 30, 0)).toBe(0);
+  });
+
+  it("fades out towards the stop, whatever the travel distance", () => {
+    const max = MOTION_BLUR.maxCellFraction * 200;
+    expect(motionBlurStrength(1000, 200, 0.5)).toBeCloseTo(max);
+    expect(motionBlurStrength(1000, 200, 1 - MOTION_BLUR.fadeOut / 2)).toBeCloseTo(max / 2);
+    expect(motionBlurStrength(1000, 200, 1)).toBe(0);
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 9, max: 18 + 120 }),
+        fc.double({ min: 0.995, max: 1, noNaN: true }),
+        (distance, t) => {
+          const strength = motionBlurStrength(reelSpeed(ease.outBack, t, distance, 420), 170, t);
+          expect(strength).toBeLessThan(0.05 * MOTION_BLUR.maxCellFraction * 170);
+        },
+      ),
+    );
+  });
+
+  it("blurs fast reels and draws every stop sharp, with every timing", () => {
+    for (const timing of [NORMAL_TIMING, TURBO_TIMING]) {
+      for (const easing of [ease.outBack, ease.outCubic]) {
+        const duration = spinDuration(0, timing);
+        const distance = timing.minSymbols;
+        expect(
+          motionBlurStrength(reelSpeed(easing, 0.05, distance, duration), 170, 0.05),
+        ).toBeGreaterThan(0);
+        // With the minimum travel, the stop and the settle are already below the onset.
+        for (let t = 0.85; t <= 1; t += 0.01)
+          expect(motionBlurStrength(reelSpeed(easing, t, distance, duration), 170, t)).toBe(0);
+      }
+    }
   });
 });

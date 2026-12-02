@@ -193,3 +193,41 @@ Format: each ADR states context, decision, consequences. Status is one of Accept
 **Decision.** Allowed dependencies are defined once in `tooling/architecture.mjs`. ESLint's built-in `no-restricted-imports` rules are generated from it per package (type-only imports and deep imports included). Each `package.json` declares exactly the allowed workspace dependencies, so pnpm's strict `node_modules` makes undeclared imports unresolvable. A test checks the map, package manifests and ESLint behaviour agree. The math package additionally forbids `Math.random`, `Date`, `performance.now` and `crypto`.
 
 **Consequences.** Two independent enforcement layers and no extra dependency. Relative imports that climb out of a package (`../../other/src`) are not caught by these rules; this is listed as a known limitation.
+
+---
+
+## ADR-0018 — Compiled integer model and coin units
+
+**Status:** Accepted (2026-12-02, M1)
+
+**Context.** Exact enumeration in M2 evaluates ~10⁸ outcomes. String lookups per symbol would dominate the cost. Money must never be floating point.
+
+**Decision.** `compileModel(validatedConfig)` maps symbol ids to integer indices and stores strips, paylines and pays in typed arrays. All engine results are integer **coins** (1 coin = line bet; total bet = number of paylines). Conversion to `bigint` minor units happens only at settlement in the service. The math engine accepts only the branded `ValidatedConfig` type.
+
+**Consequences.** Mathematical identity is separate from presentation (ids and art). Unvalidated input cannot reach the engine at compile time. Results are mapped back to `SymbolId`s for display.
+
+---
+
+## ADR-0019 — Executable documentation for the mathematical model
+
+**Status:** Accepted (2026-12-02, M1)
+
+**Decision.** Worked examples in `docs/MATHEMATICAL_MODEL.md` are written as `json worked-example` blocks and executed by `packages/math/test/docs-examples.test.ts` against the canonical model.
+
+**Consequences.** Documentation cannot silently drift from the engine. Changing the paytable or strips requires updating the examples in the same change.
+
+---
+
+## ADR-0020 — Canonical v1 rule choices
+
+**Status:** Accepted (2026-12-02, M1)
+
+**Decision.**
+
+- Wild appears on all five reels (one per base strip), so the documented wild-run pay is reachable in play.
+- A line pays the higher of the wild-run pay and the substituted-symbol pay; ties report the substituted symbol.
+- Scatters interrupt line runs and are never substituted by wilds.
+- Strip validation requires scatters to be at least `rows` positions apart, so each reel shows at most one scatter.
+- The free-spins multiplier (×2) applies to line and scatter wins. Retriggers are capped at 3 per feature; capped triggers still pay their scatter win.
+
+**Consequences.** Rules are fully specified in `GAME_RULES.md` and `MATHEMATICAL_MODEL.md`. Strip composition and exact pays remain open to tuning in M2.

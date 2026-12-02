@@ -10,5 +10,8 @@
   },
   "dependencies": {
     "@lucky-garage/domain": "workspace:*"
+  },
+  "devDependencies": {
+    "fast-check": "^4.11.0"
   }
 }

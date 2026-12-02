@@ -72,6 +72,20 @@ export default defineConfig(
     languageOptions: { globals: globals.node },
     rules: { "no-console": "off" },
   },
+  {
+    // Tests build deliberately malformed inputs (e.g. invalid configs), which
+    // requires untyped JSON access. Production code keeps the strict rules.
+    name: "lucky-garage/tests",
+    files: ["packages/*/test/**", "tests/**", "e2e/**"],
+    rules: {
+      "@typescript-eslint/no-unsafe-assignment": "off",
+      "@typescript-eslint/no-unsafe-member-access": "off",
+      "@typescript-eslint/no-unsafe-call": "off",
+      "@typescript-eslint/no-unsafe-return": "off",
+      "@typescript-eslint/no-unsafe-argument": "off",
+      "@typescript-eslint/no-non-null-assertion": "off",
+    },
+  },
   ...boundaryConfigs,
   {
     // Outcomes must come only from the injected Rng and must not depend on time

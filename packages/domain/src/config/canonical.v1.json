@@ -1,0 +1,264 @@
+{
+  "schemaVersion": 1,
+  "id": "lucky-garage.canonical",
+  "version": 1,
+  "title": "Lucky Garage",
+  "description": "Canonical educational model: 5×3 reels, 20 fixed paylines, wild substitution, scatter-triggered free spins with a ×2 multiplier and up to 3 retriggers. Draft strips (M1); final tuning in M2.",
+  "grid": {
+    "reels": 5,
+    "rows": 3
+  },
+  "symbols": [
+    {
+      "id": "car",
+      "name": "Vintage Roadster",
+      "kind": "regular",
+      "tier": "high",
+      "description": "Top-paying regular symbol."
+    },
+    {
+      "id": "toolbox",
+      "name": "Toolbox",
+      "kind": "regular",
+      "tier": "high",
+      "description": "High-paying regular symbol."
+    },
+    {
+      "id": "piston",
+      "name": "Piston",
+      "kind": "regular",
+      "tier": "high",
+      "description": "High-paying regular symbol."
+    },
+    {
+      "id": "gear",
+      "name": "Gear",
+      "kind": "regular",
+      "tier": "high",
+      "description": "High-paying regular symbol."
+    },
+    {
+      "id": "plug",
+      "name": "Spark Plug",
+      "kind": "regular",
+      "tier": "low",
+      "description": "Low-paying regular symbol."
+    },
+    {
+      "id": "oilcan",
+      "name": "Oil Can",
+      "kind": "regular",
+      "tier": "low",
+      "description": "Low-paying regular symbol."
+    },
+    {
+      "id": "wrench",
+      "name": "Wrench",
+      "kind": "regular",
+      "tier": "low",
+      "description": "Low-paying regular symbol."
+    },
+    {
+      "id": "tyre",
+      "name": "Tyre",
+      "kind": "regular",
+      "tier": "low",
+      "description": "Low-paying regular symbol."
+    },
+    {
+      "id": "nut",
+      "name": "Hex Nut",
+      "kind": "regular",
+      "tier": "low",
+      "description": "Lowest-paying regular symbol."
+    },
+    {
+      "id": "wild",
+      "name": "Lucky Magnet",
+      "kind": "wild",
+      "tier": "special",
+      "description": "Substitutes for every regular symbol on paylines and pays on its own. Does not substitute for the scatter."
+    },
+    {
+      "id": "scatter",
+      "name": "Fuel Pump",
+      "kind": "scatter",
+      "tier": "special",
+      "description": "Pays anywhere in the window as a multiple of the total bet. Three or more award free spins."
+    }
+  ],
+  "reelSets": {
+    "base": [
+      ["car", "wrench", "piston", "nut", "piston", "wild", "oilcan", "wrench", "tyre", "oilcan", "gear", "oilcan", "plug", "wrench", "gear", "nut", "toolbox", "plug", "nut", "plug", "tyre", "gear", "wrench", "oilcan", "car", "piston", "toolbox", "gear", "oilcan", "wrench", "tyre", "toolbox", "scatter", "plug", "nut", "tyre"],
+      ["scatter", "tyre", "plug", "nut", "oilcan", "nut", "plug", "piston", "nut", "plug", "nut", "wild", "piston", "gear", "toolbox", "tyre", "oilcan", "wrench", "tyre", "gear", "wrench", "oilcan", "wrench", "tyre", "plug", "wrench", "car", "tyre", "car", "wrench", "toolbox", "oilcan", "gear", "nut", "toolbox", "piston"],
+      ["nut", "wrench", "tyre", "oilcan", "car", "piston", "tyre", "piston", "plug", "gear", "wrench", "oilcan", "wrench", "wild", "car", "nut", "tyre", "oilcan", "wrench", "tyre", "gear", "scatter", "nut", "tyre", "plug", "nut", "toolbox", "piston", "nut", "gear", "oilcan", "toolbox", "wrench", "plug", "toolbox", "plug"],
+      ["tyre", "nut", "gear", "plug", "wrench", "oilcan", "car", "oilcan", "gear", "scatter", "nut", "tyre", "car", "plug", "piston", "wrench", "toolbox", "tyre", "piston", "wrench", "nut", "gear", "piston", "wild", "toolbox", "plug", "oilcan", "toolbox", "nut", "oilcan", "tyre", "nut", "plug", "wrench", "tyre", "wrench"],
+      ["oilcan", "nut", "wrench", "nut", "wrench", "toolbox", "wrench", "gear", "plug", "gear", "oilcan", "nut", "plug", "tyre", "wrench", "plug", "nut", "tyre", "wild", "piston", "gear", "toolbox", "piston", "oilcan", "plug", "oilcan", "wrench", "car", "nut", "tyre", "piston", "tyre", "car", "toolbox", "tyre", "scatter"]
+    ],
+    "free": [
+      ["oilcan", "wild", "nut", "oilcan", "gear", "piston", "plug", "tyre", "car", "nut", "toolbox", "piston", "plug", "gear", "wrench", "piston", "plug", "car", "wrench", "oilcan", "car", "piston", "toolbox", "tyre", "oilcan", "toolbox", "plug", "tyre", "gear", "wrench", "gear", "scatter"],
+      ["plug", "gear", "piston", "plug", "tyre", "wild", "tyre", "gear", "plug", "car", "oilcan", "nut", "toolbox", "piston", "wrench", "tyre", "toolbox", "gear", "nut", "gear", "car", "wrench", "toolbox", "scatter", "wild", "oilcan", "nut", "piston", "car", "wild", "oilcan", "wrench"],
+      ["scatter", "piston", "oilcan", "tyre", "gear", "wild", "toolbox", "piston", "gear", "tyre", "wrench", "plug", "car", "wrench", "plug", "wrench", "toolbox", "nut", "wild", "nut", "toolbox", "tyre", "gear", "oilcan", "car", "piston", "oilcan", "plug", "car", "gear", "wild", "nut"],
+      ["tyre", "oilcan", "tyre", "toolbox", "plug", "tyre", "car", "piston", "wild", "oilcan", "wrench", "plug", "nut", "scatter", "oilcan", "gear", "wild", "car", "gear", "nut", "piston", "toolbox", "wrench", "piston", "wrench", "toolbox", "wild", "gear", "nut", "plug", "gear", "car"],
+      ["tyre", "gear", "scatter", "gear", "tyre", "wild", "wrench", "oilcan", "wrench", "toolbox", "wrench", "gear", "toolbox", "car", "piston", "nut", "wild", "plug", "oilcan", "plug", "nut", "piston", "car", "nut", "gear", "oilcan", "tyre", "piston", "toolbox", "plug", "wild", "car"]
+    ]
+  },
+  "paylines": [
+    {
+      "id": 1,
+      "rows": [1, 1, 1, 1, 1]
+    },
+    {
+      "id": 2,
+      "rows": [0, 0, 0, 0, 0]
+    },
+    {
+      "id": 3,
+      "rows": [2, 2, 2, 2, 2]
+    },
+    {
+      "id": 4,
+      "rows": [0, 1, 2, 1, 0]
+    },
+    {
+      "id": 5,
+      "rows": [2, 1, 0, 1, 2]
+    },
+    {
+      "id": 6,
+      "rows": [0, 0, 1, 2, 2]
+    },
+    {
+      "id": 7,
+      "rows": [2, 2, 1, 0, 0]
+    },
+    {
+      "id": 8,
+      "rows": [1, 0, 0, 0, 1]
+    },
+    {
+      "id": 9,
+      "rows": [1, 2, 2, 2, 1]
+    },
+    {
+      "id": 10,
+      "rows": [1, 0, 1, 2, 1]
+    },
+    {
+      "id": 11,
+      "rows": [1, 2, 1, 0, 1]
+    },
+    {
+      "id": 12,
+      "rows": [0, 1, 0, 1, 0]
+    },
+    {
+      "id": 13,
+      "rows": [2, 1, 2, 1, 2]
+    },
+    {
+      "id": 14,
+      "rows": [1, 1, 0, 1, 1]
+    },
+    {
+      "id": 15,
+      "rows": [1, 1, 2, 1, 1]
+    },
+    {
+      "id": 16,
+      "rows": [0, 1, 1, 1, 0]
+    },
+    {
+      "id": 17,
+      "rows": [2, 1, 1, 1, 2]
+    },
+    {
+      "id": 18,
+      "rows": [0, 2, 0, 2, 0]
+    },
+    {
+      "id": 19,
+      "rows": [2, 0, 2, 0, 2]
+    },
+    {
+      "id": 20,
+      "rows": [0, 2, 2, 2, 0]
+    }
+  ],
+  "paytable": {
+    "lines": {
+      "wild": {
+        "3": 100,
+        "4": 500,
+        "5": 4000
+      },
+      "car": {
+        "3": 100,
+        "4": 400,
+        "5": 2000
+      },
+      "toolbox": {
+        "3": 60,
+        "4": 200,
+        "5": 1000
+      },
+      "piston": {
+        "3": 40,
+        "4": 160,
+        "5": 500
+      },
+      "gear": {
+        "3": 30,
+        "4": 100,
+        "5": 400
+      },
+      "plug": {
+        "3": 20,
+        "4": 60,
+        "5": 200
+      },
+      "oilcan": {
+        "3": 15,
+        "4": 50,
+        "5": 160
+      },
+      "wrench": {
+        "3": 10,
+        "4": 40,
+        "5": 120
+      },
+      "tyre": {
+        "3": 10,
+        "4": 30,
+        "5": 100
+      },
+      "nut": {
+        "3": 10,
+        "4": 20,
+        "5": 80
+      }
+    },
+    "scatter": {
+      "3": 4,
+      "4": 20,
+      "5": 80
+    }
+  },
+  "features": {
+    "freeSpins": {
+      "triggerCount": 3,
+      "awards": {
+        "3": 8,
+        "4": 12,
+        "5": 20
+      },
+      "multiplier": 2,
+      "maxRetriggers": 3
+    }
+  },
+  "stake": {
+    "coinValues": [1, 2, 5, 10, 20, 50],
+    "defaultCoinValue": 5,
+    "creditDecimals": 2
+  }
+}

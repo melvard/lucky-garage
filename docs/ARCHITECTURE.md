@@ -55,29 +55,37 @@ Enforced rules (generated `no-restricted-imports` rules plus pnpm strict depende
 
 ## 3. Domain model
 
+Authoritative definitions: [packages/domain/src/config/schema.ts](../packages/domain/src/config/schema.ts). Summary:
+
 ```ts
 type SymbolId = Brand<string, "SymbolId">;
 
 interface GameConfig {
+  schemaVersion: 1;
   id: string;
   version: number;
-  hash: string; // SHA-256 of canonical JSON
+  title: string;
+  description: string;
   grid: { reels: 5; rows: 3 };
   symbols: SymbolDef[]; // kind: "regular" | "wild" | "scatter"
-  reelSets: { base: ReelStrip[]; free: ReelStrip[] };
-  paylines: Payline[]; // row index per reel
-  paytable: Record<SymbolId, PayEntry>; // pays for 3/4/5 of a kind
-  features: {
-    freeSpins: {
-      triggerCount: number;
-      awards: Record<number, number>;
-      multiplier: number;
-      retriggerCap: number;
-    };
+  reelSets: { base: ReelStrip[]; free: ReelStrip[] }; // 5 circular strips each
+  paylines: { id: number; rows: number[] }[]; // row index per reel
+  paytable: {
+    lines: Record<SymbolId, Partial<Record<"1" | "2" | "3" | "4" | "5", number>>>; // × line bet
+    scatter: Partial<Record<"1" | "2" | "3" | "4" | "5", number>>; // × total bet
   };
-  stake: { coinValues: Minor[]; linesFixed: 20 };
+  features: {
+    freeSpins: { triggerCount: number; awards: Partial<Record<...>>; multiplier: number; maxRetriggers: number };
+  };
+  stake: { coinValues: number[]; defaultCoinValue: number; creditDecimals: number }; // minor units
 }
+
+type ValidatedConfig = Brand<GameConfig, "ValidatedConfig">; // only type the math engine accepts
 ```
+
+- The content hash (SHA-256 of canonical JSON) belongs to the **configuration version record** kept by the service (M3), not to the authored config: hashing needs `crypto.subtle`, which the math package may not use.
+- The bet is one coin per payline; there is no separate "lines" setting.
+- Validation is two-stage: Zod schema (structure, bounds) then semantic rules with stable issue codes (`validateConfig`).
 
 - Money: integer minor units as `bigint` (`Minor`). No floating-point money anywhere.
 - Theoretical figures: exact rationals (bigint numerator/denominator), converted to float only for display.
@@ -85,7 +93,8 @@ interface GameConfig {
 
 ## 4. Math engine
 
-- `evaluateSpin(config, mode, stops) → SpinResult`: pure and deterministic; returns window, line wins, scatter win and feature transition.
+- `compileModel(config) → Model` translates symbol ids into integer indices and typed arrays; all evaluation runs on the compiled model (ADR-0018).
+- `evaluateSpin(model, mode, stops) → SpinResult`: pure and deterministic; returns window, line wins, scatter result and multiplier. The free-spins feature is a separate pure state machine (`startFreeSpins`, `applyFreeSpin`).
 - `Rng` interface; `Xoshiro128**` implementation; each round records `{ seed, draws }` for exact replay. Seeds come from `crypto.getRandomValues`. Not a certified RNG.
 - Exact base RTP computed two independent ways that must agree exactly:
   1. analytical per-line counting from per-reel symbol occurrence (milliseconds);

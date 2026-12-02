@@ -5,6 +5,7 @@ import {
   memoryTokenStore,
 } from "@lucky-garage/client";
 import type {
+  AutoplayStopReason,
   ControllerSnapshot,
   PresentationTransition,
   TokenStore,
@@ -13,8 +14,8 @@ import type {
 import { PROTOCOL_VERSION } from "@lucky-garage/domain";
 import type { RoundView, ServiceEvent } from "@lucky-garage/domain";
 import { GameView } from "@lucky-garage/render";
-import { AccessibilityLayer, STYLES } from "./accessibility.js";
-import { controlsState, stepCoinValue } from "./controls.js";
+import { AUTOPLAY_COUNT, AccessibilityLayer, STYLES } from "./accessibility.js";
+import { AUTOPLAY_STOP_TEXT, controlsState, stepCoinValue } from "./controls.js";
 
 /**
  * Embedding API (docs/ARCHITECTURE.md §8). Framework-neutral: mounts the
@@ -31,6 +32,8 @@ export interface CreateGameOptions {
   readonly mode?: GameMode;
   readonly muted?: boolean;
   readonly reducedMotion?: "auto" | boolean;
+  /** Start in turbo (shorter, outcome-independent timings). Ignored with reduced motion. */
+  readonly turbo?: boolean;
   /** Isolates the IndexedDB database and resume token per embedded instance. */
   readonly storageNamespace?: string;
   /** Custom worker construction (e.g. a different bundle path). */
@@ -57,6 +60,11 @@ export interface GameHandle {
   resume(): void;
   setMuted(muted: boolean): void;
   readonly muted: boolean;
+  setTurbo(on: boolean): void;
+  readonly turbo: boolean;
+  /** Starts autoplay for 1…50 rounds; resolves with the stop reason, or null if refused. */
+  startAutoplay(count: number): Promise<AutoplayStopReason | null>;
+  stopAutoplay(): void;
   /** Spins once if the game is idle (same rules as the button). */
   spin(): Promise<boolean>;
   readonly snapshot: ControllerSnapshot;
@@ -139,8 +147,36 @@ export async function createGame(options: CreateGameOptions): Promise<GameHandle
 
   // ── View, controller, accessibility ──────────────────────────────────────
   let controller: GameController | null = null;
+  // Assigned once the view exists; user gestures unlock audio through it.
+  let viewRef: GameView | null = null;
   const onSpin = (): void => {
+    viewRef?.unlockAudio();
     void controller?.spin();
+  };
+  const onAutoplay = (): void => {
+    if (controller === null) return;
+    viewRef?.unlockAudio();
+    if (controller.snapshot.autoplay?.active === true) controller.stopAutoplay();
+    else void controller.startAutoplay(AUTOPLAY_COUNT);
+  };
+  const refreshControls = (): void => {
+    if (controller !== null && viewRef !== null)
+      a11y.update(controlsState(controller.snapshot, viewSettings()));
+  };
+  const viewSettings = () => ({
+    turbo: viewRef?.isTurbo ?? false,
+    muted: viewRef?.muted ?? false,
+    reducedMotion,
+  });
+  const onTurbo = (): void => {
+    if (viewRef === null || reducedMotion) return;
+    viewRef.setTurbo(!viewRef.isTurbo);
+    refreshControls();
+  };
+  const onMute = (): void => {
+    if (viewRef === null) return;
+    viewRef.setMuted(!viewRef.muted);
+    refreshControls();
   };
   const onBet = (direction: -1 | 1): void => {
     if (controller === null) return;
@@ -155,8 +191,12 @@ export async function createGame(options: CreateGameOptions): Promise<GameHandle
     view = await GameView.create({
       container: stage,
       reducedMotion,
+      muted: options.muted ?? false,
       onSpin,
       onBet,
+      onAutoplay,
+      onTurbo,
+      onMute,
       onAnnounce: (text) => {
         a11y.announce(text);
       },
@@ -168,12 +208,17 @@ export async function createGame(options: CreateGameOptions): Promise<GameHandle
   cleanups.push(() => {
     view.destroy();
   });
+  viewRef = view;
+  if (options.turbo === true && !reducedMotion) view.setTurbo(true);
 
   const a11y = new AccessibilityLayer(doc, {
     onSpin,
     onBet,
     onRefill: () => void controller?.refill(),
     onRetry: () => void controller?.retry(),
+    onAutoplay,
+    onTurbo,
+    onMute,
   });
   game.appendChild(a11y.root);
 
@@ -184,9 +229,15 @@ export async function createGame(options: CreateGameOptions): Promise<GameHandle
   });
 
   let lastRoundId: string | null = null;
+  let autoplayWasActive = false;
   active.snapshots.subscribe((snapshot) => {
     view.update(snapshot);
-    a11y.update(controlsState(snapshot));
+    a11y.update(controlsState(snapshot, viewSettings()));
+    const auto = snapshot.autoplay;
+    if (autoplayWasActive && auto !== null && !auto.active && auto.stopReason !== null) {
+      a11y.announce(AUTOPLAY_STOP_TEXT[auto.stopReason]);
+    }
+    autoplayWasActive = auto?.active === true;
     emit("state", snapshot);
     if (snapshot.state === "ERROR" && snapshot.lastError !== null)
       emit("error", snapshot.lastError);
@@ -222,6 +273,15 @@ export async function createGame(options: CreateGameOptions): Promise<GameHandle
     game.removeEventListener("keydown", onKey);
   });
 
+  // ── Hidden page: autoplay never continues unseen ─────────────────────────
+  const onVisibility = (): void => {
+    if (doc.visibilityState === "hidden") active.stopAutoplay("paused");
+  };
+  doc.addEventListener("visibilitychange", onVisibility);
+  cleanups.push(() => {
+    doc.removeEventListener("visibilitychange", onVisibility);
+  });
+
   // ── Resize ───────────────────────────────────────────────────────────────
   const observer = new ResizeObserver(() => {
     view.resize(stage.clientWidth, stage.clientHeight);
@@ -235,24 +295,37 @@ export async function createGame(options: CreateGameOptions): Promise<GameHandle
   await active.start();
   emit("ready", { snapshot: active.snapshot });
 
-  let muted = options.muted ?? false;
   let destroyed = false;
   return {
     mode,
     get muted() {
-      return muted;
+      return view.muted;
+    },
+    get turbo() {
+      return view.isTurbo;
     },
     get snapshot() {
       return active.snapshot;
     },
     pause: () => {
+      active.stopAutoplay("paused");
       view.pause();
     },
     resume: () => {
       view.resume();
     },
     setMuted: (value) => {
-      muted = value; // Audio arrives in M6.
+      view.setMuted(value);
+      refreshControls();
+    },
+    setTurbo: (on) => {
+      if (reducedMotion) return;
+      view.setTurbo(on);
+      refreshControls();
+    },
+    startAutoplay: (count) => active.startAutoplay(count),
+    stopAutoplay: () => {
+      active.stopAutoplay();
     },
     spin: () => active.spin(),
     on(event, listener) {

@@ -103,6 +103,7 @@ describe("displayBalance", () => {
     config: null,
     coinValue: 5,
     lastError: null,
+    autoplay: null,
   };
   const round = (state: string) => ({ state, win: 300n }) as never;
 

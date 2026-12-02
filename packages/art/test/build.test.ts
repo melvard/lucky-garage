@@ -7,7 +7,8 @@ import { nodeDeps } from "../tools/render.js";
 
 const generated = (name: string) => new URL(`../generated/${name}`, import.meta.url);
 
-describe("art build", () => {
+// Rendering the atlases takes a few seconds, longer when the whole suite runs in parallel.
+describe("art build", { timeout: 30_000 }, () => {
   const first = buildArt(nodeDeps);
 
   it("is deterministic: two in-memory builds are byte-identical", () => {

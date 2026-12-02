@@ -1,4 +1,5 @@
 import { pack } from "./atlas/pack.js";
+import { MASCOT_PARTS, partSvg } from "./sources/mascot.js";
 import type { PackResult } from "./atlas/pack.js";
 import { SYMBOLS, SYMBOL_H, SYMBOL_W, symbolSvg } from "./sources/symbols.js";
 import {
@@ -56,6 +57,7 @@ function atlasItems(): AtlasItem[] {
   return [
     ...SYMBOLS.map((s) => ({ id: `symbol/${s.id}`, svg: symbolSvg(s) })),
     { id: "frame", svg: frameSvg() },
+    ...MASCOT_PARTS.map((part) => ({ id: part.id, svg: partSvg(part) })),
   ];
 }
 
@@ -100,6 +102,9 @@ export function buildArt(deps: BuildDeps): BuildOutput {
       frames: layout.frames,
     },
     symbol: { width: SYMBOL_W, height: SYMBOL_H },
+    symbolEyes: Object.fromEntries(
+      SYMBOLS.filter((s) => s.eyes !== undefined).map((s) => [s.id, { eyes: s.eyes, lid: s.lid }]),
+    ),
     frame: { size: FRAME_SIZE, border: FRAME_BORDER },
     backgrounds: BACKGROUND_SIZE,
     hashes,

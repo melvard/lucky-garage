@@ -1,0 +1,88 @@
+# Presentation: animation, effects, audio, turbo, autoplay
+
+M6 turns the vertical slice into a presented game. Everything here sits in `packages/render` (and autoplay in `packages/client`); none of it can change an outcome, and none of its timing depends on one. Decisions: ADR-0037 (rig), ADR-0038 (pacing and turbo), ADR-0039 (audio), ADR-0040 (autoplay).
+
+## 1. Fair-presentation rules
+
+| Rule                                                                                                             | Where it is enforced                                                           |
+| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Reels travel the real strip and stop exactly on the service's stops                                              | `reel-motion.ts` (ADR-0031), tests                                             |
+| Every duration is a constant of the pace (normal, turbo, reduced), never of the outcome                          | `pacing.ts`; `presentation-fx.test.ts`                                         |
+| No anticipation: no slowdown, sound, mascot clip or effect while reels are moving that depends on what is coming | `GameView.presentSpin` plays the same spin clip and sounds for every spin      |
+| Loss: no sound, no mascot reaction, no particles                                                                 | `soundForOutcome("none") === null`; mascot reaction table in `presentRoundEnd` |
+| Win ≤ stake ("returned"): neutral nod and tick, no celebration                                                   | `winPresentation`, `SOUNDS.returned`, clip `nod`                               |
+| Win and big win (≥ 10× stake) celebrate after the reels have stopped                                             | `presentRoundEnd`                                                              |
+| Counting animations end on the exact amount                                                                      | `presentFeatureOutro` count-up sets the final value explicitly                 |
+| Cosmetic randomness (particles) is seeded by the round id, separate from the game RNG                            | `effects.ts` (`cosmeticRandom`, `seedFrom`)                                    |
+
+## 2. Bone rig (`render/src/rig/`)
+
+- **Data model** (`types.ts`): parts with a parent, rest transform, atlas frame, anchor and draw order; limbs joining two parts; clips made of keyframe tracks per part and property (`x, y, rotation, scaleX, scaleY, alpha`), with named easings including `step` for blinks and mouth swaps. Rigs and clips are plain data and validated (`validateRig`, `validateClip`): unknown parts, unsorted keys, keys outside the clip and looping tracks that do not close are reported.
+- **Solver** (`solve.ts`): composes 2D affine matrices down the hierarchy (parents before children) and accumulates alpha. Pure, no Pixi.
+- **Rubber-hose limbs**: `hosePoints` builds a quadratic Bézier between the two joints whose control point bows out sideways when the joints come closer than the limb's length, so arms and legs bend like hoses instead of shortening. Endpoints are exact; fully stretched it is straight (property-tested).
+- **Player** (`player.ts`): a looping base clip (idle, or the spin loop) plus one-shot clips on top; time advances only through `advance(dt)`, so it is frame-rate independent and reproducible. With reduced motion it holds each clip's `poster` pose (one-shots at most 600 ms) instead of animating.
+- **Pixi binding** (`pixi-rig.ts`): flat sprites under one container, each sprite's transform set from its world matrix; limbs are `MeshRope`s whose points are updated in place, with round ink caps. Textures belong to the atlas; `destroy()` removes only display objects.
+
+### Sprocket, the mascot (`rig/mascot.ts`)
+
+An original rubber-hose mechanic: 19 parts (head, eyes, lids, two mouths, torso, gloves, boots and pivots), four hose limbs. Clips:
+
+| Clip                            | When                   | Notes                                                |
+| ------------------------------- | ---------------------- | ---------------------------------------------------- |
+| `idle` (loop)                   | between spins          | breathing, head sway, a blink every 2.4 s            |
+| `spin` (loop)                   | while reels move       | cranks an imaginary handle; identical for every spin |
+| `nod`                           | win ≤ stake            | neutral                                              |
+| `win`                           | win > stake            | hop, arms up, open mouth                             |
+| `bigWin`                        | win ≥ 10× stake        | two hops, waving                                     |
+| `featureIntro` / `featureOutro` | free spins start / end | dance; wave                                          |
+
+Placement: landscape in the left gutter, standing on the HUD line; portrait in the HUD's bottom-left corner at 0.62 scale.
+
+## 3. Symbols and effects
+
+- Each reel cell is `root → body (clip transform) → fitted (aspect fit) → sprite + eyelids`.
+- Win clips (`symbol-clips.ts`, same clip format): high symbols hop, squash on landing and wiggle; low symbols squash and stretch; wild and scatter grow and rock. Only symbols in a paid line or a paying scatter animate.
+- Living symbols (the four high symbols, wild, scatter) blink: lids drawn from eye positions exported by the art build (`MANIFEST.symbolEyes`). Each cell blinks 140 ms per 3.7 s at a phase given by its position, so the grid never blinks together; no blinking while reels move or with reduced motion.
+- Win lines draw in over 280 ms (140 ms turbo, instant reduced).
+- Particles (`effects.ts`): star sparkles at winning cells and around the feature banner, a coin shower for a big win; at most 80 alive; off with reduced motion.
+
+## 4. Pacing and turbo (`pacing.ts`)
+
+|                                        | normal           | turbo           | reduced      |
+| -------------------------------------- | ---------------- | --------------- | ------------ |
+| Reel 1 spin / stagger per reel         | 900 / 180 ms     | 420 / 70 ms     | 250 / 60 ms  |
+| Hold after a winning spin / other spin | 1100 / 150 ms    | 550 / 60 ms     | 500 / 150 ms |
+| Feature banner (plus fades)            | 1600 (+2×250) ms | 900 (+2×150) ms | 700 ms       |
+| Motion (clips, particles, blinks)      | yes              | yes             | no           |
+
+Reduced motion overrides turbo, and the turbo button is disabled then.
+
+## 5. Audio (`audio/`)
+
+All sounds are synthesised at runtime from small data descriptions (`sounds.ts`): oscillators and seeded noise with short envelopes and filters. There are no audio files, so nothing needs licensing or downloading. The `AudioContext` is created on the first user gesture (spin or any HUD button), never while muted, and closed on destroy. Sounds: click, spin start, reel stop (per reel, at the same moment for every spin), returned tick, win, big win, feature intro and outro. Losses are silent.
+
+## 6. Autoplay (`client/src/controller.ts`)
+
+`startAutoplay(count)` runs 1…50 ordinary rounds (`MAX_AUTOPLAY = 50`) from IDLE, with a 400 ms pause between rounds. It stops by itself:
+
+| Reason      | When                                                                               |
+| ----------- | ---------------------------------------------------------------------------------- |
+| `completed` | the count is used up                                                               |
+| `player`    | Stop pressed (the current round finishes normally)                                 |
+| `feature`   | a round that played free spins has finished                                        |
+| `rejected`  | a bet was refused (e.g. insufficient funds, wallet unavailable); it is not retried |
+| `error`     | any error, including a lost connection                                             |
+| `paused`    | the page became hidden or the host called `pause()`                                |
+
+While autoplay runs, manual spins and bet changes are refused. The AUTO button starts 10 rounds and turns into `STOP n`; the screen reader hears why autoplay stopped. Tested across the real service boundary in `tests/integration/autoplay.test.ts`.
+
+## 7. Performance
+
+Measured in the Browser pane on this Mac (Apple Silicon, Chromium), 1280 × 760 at resolution 2, by stepping the view by hand and timing `tick + render` per frame (CPU time; GPU work is asynchronous and not included):
+
+| Phase                                | avg     | p95    | max    |
+| ------------------------------------ | ------- | ------ | ------ |
+| Idle (mascot breathing, blinks)      | 0.13 ms | 0.3 ms | 1.7 ms |
+| Spinning (5 reels, mascot spin loop) | 0.12 ms | 0.5 ms | 1.6 ms |
+
+That leaves wide headroom against the 16.7 ms frame budget even at a 6× CPU slowdown (about 3 ms p95 extrapolated). **Not yet done:** a frame-rate profile under real DevTools CPU throttling. The pane was not visible during M6 (a hidden page throttles `requestAnimationFrame`), so real frame-rate numbers could not be taken; this is carried to M11 together with the Playwright run.

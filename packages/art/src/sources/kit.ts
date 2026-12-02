@@ -34,6 +34,10 @@ export const C = {
   rubber: "#34302c",
   rubberDark: "#1f1c19",
   pink: "#e98b7c",
+  skin: "#f1c79b",
+  skinDark: "#d39d6e",
+  brown: "#7a4b2a",
+  brownDark: "#4e2f1a",
 } as const;
 
 export const INK_WIDTH = 7;

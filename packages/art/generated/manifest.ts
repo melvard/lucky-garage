@@ -3,7 +3,7 @@
 export const MANIFEST = {
   "atlas": {
     "width": 1044,
-    "height": 688,
+    "height": 872,
     "scales": [
       1,
       2
@@ -80,12 +80,182 @@ export const MANIFEST = {
         "y": 460,
         "w": 192,
         "h": 192
+      },
+      "mascot/head": {
+        "x": 4,
+        "y": 688,
+        "w": 180,
+        "h": 180
+      },
+      "mascot/torso": {
+        "x": 188,
+        "y": 688,
+        "w": 170,
+        "h": 180
+      },
+      "mascot/eye": {
+        "x": 362,
+        "y": 688,
+        "w": 36,
+        "h": 46
+      },
+      "mascot/lid": {
+        "x": 402,
+        "y": 688,
+        "w": 40,
+        "h": 48
+      },
+      "mascot/mouth-smile": {
+        "x": 446,
+        "y": 688,
+        "w": 72,
+        "h": 36
+      },
+      "mascot/mouth-open": {
+        "x": 522,
+        "y": 688,
+        "w": 64,
+        "h": 52
+      },
+      "mascot/glove": {
+        "x": 590,
+        "y": 688,
+        "w": 70,
+        "h": 70
+      },
+      "mascot/boot": {
+        "x": 664,
+        "y": 688,
+        "w": 96,
+        "h": 56
+      },
+      "rope/hose": {
+        "x": 764,
+        "y": 688,
+        "w": 64,
+        "h": 20
+      },
+      "fx/star": {
+        "x": 832,
+        "y": 688,
+        "w": 48,
+        "h": 48
+      },
+      "fx/coin": {
+        "x": 884,
+        "y": 688,
+        "w": 40,
+        "h": 40
       }
     }
   },
   "symbol": {
     "width": 256,
     "height": 224
+  },
+  "symbolEyes": {
+    "car": {
+      "eyes": [
+        [
+          132,
+          88,
+          13,
+          14
+        ],
+        [
+          162,
+          88,
+          13,
+          14
+        ]
+      ],
+      "lid": "#c8402f"
+    },
+    "toolbox": {
+      "eyes": [
+        [
+          98,
+          132,
+          16,
+          19
+        ],
+        [
+          158,
+          132,
+          16,
+          19
+        ]
+      ],
+      "lid": "#c8402f"
+    },
+    "piston": {
+      "eyes": [
+        [
+          104,
+          98,
+          14,
+          17
+        ],
+        [
+          152,
+          98,
+          14,
+          17
+        ]
+      ],
+      "lid": "#7a4a8c"
+    },
+    "gear": {
+      "eyes": [
+        [
+          104,
+          96,
+          15,
+          18
+        ],
+        [
+          152,
+          96,
+          15,
+          18
+        ]
+      ],
+      "lid": "#3c6e9e"
+    },
+    "wild": {
+      "eyes": [
+        [
+          88,
+          88,
+          12,
+          15
+        ],
+        [
+          168,
+          88,
+          12,
+          15
+        ]
+      ],
+      "lid": "#c8402f"
+    },
+    "scatter": {
+      "eyes": [
+        [
+          102,
+          82,
+          10,
+          13
+        ],
+        [
+          130,
+          82,
+          10,
+          13
+        ]
+      ],
+      "lid": "#f4ead5"
+    }
   },
   "frame": {
     "size": 192,
@@ -102,8 +272,8 @@ export const MANIFEST = {
     }
   },
   "hashes": {
-    "atlas-1x.png": "e7a9016d1c1e4a0ad75e9d17fccbe1a21678ac7b7d5f55d6976ef815e635739e",
-    "atlas-2x.png": "af48f43bc9eeda52710eb0e8630c5d35ec042e22f3be06a9bb8340e66fd53f8a",
+    "atlas-1x.png": "a861b24dc33d20c43511c7e2cda9ffbdc81fde4ef0125ea1809e2b3f9910c410",
+    "atlas-2x.png": "9f62a42d94935dde1d958e14f7a51efd07ef4211603abf134c68999a7836476c",
     "grain.png": "670cf03919240633c3ef604014712506a59a1ca88ff4748e6a091b474d9299cb",
     "background-landscape.png": "f36ae8a7f39427de1623f9e92b235a7bcd243ce9a2a502da90acff078d6cf3a0",
     "background-portrait.png": "e55a5780f927e3e71cda8b498ba0815e06fe630b91e953cbe93ad66f67033689"

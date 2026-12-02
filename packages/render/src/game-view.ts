@@ -11,11 +11,26 @@ import type { Texture } from "pixi.js";
 import { displayBalance } from "@lucky-garage/client";
 import type { ControllerSnapshot, Presenter } from "@lucky-garage/client";
 import { MANIFEST } from "@lucky-garage/art";
-import type { GameConfig, GameMode, RoundView, SpinRecord, SymbolId } from "@lucky-garage/domain";
+import type {
+  GameConfig,
+  GameMode,
+  Minor,
+  RoundView,
+  SpinRecord,
+  SymbolDef,
+  SymbolId,
+} from "@lucky-garage/domain";
 import { cellCentre, computeLayout } from "./layout.js";
 import type { Layout, Rect } from "./layout.js";
 import { DISPLAY_FONT, TEXT_FONT, chooseAtlasScale, ensureFonts, loadArt } from "./art-assets.js";
 import type { ArtAssets } from "./art-assets.js";
+import { AudioEngine } from "./audio/engine.js";
+import { soundForOutcome } from "./audio/sounds.js";
+import type { SoundId } from "./audio/sounds.js";
+import { burst, particleAlpha, seedFrom, stepParticles } from "./effects.js";
+import type { Particle, ParticleKind } from "./effects.js";
+import { PACES, paceFor } from "./pacing.js";
+import type { PaceSettings } from "./pacing.js";
 import { INK, PAPER, drawSymbolTexture } from "./placeholder-art.js";
 import {
   credits,
@@ -24,29 +39,33 @@ import {
   winLabel,
   winPresentation,
 } from "./presentation-rules.js";
-import {
-  NORMAL_TIMING,
-  REDUCED_MOTION_TIMING,
-  mod,
-  positionAt,
-  spinDuration,
-  travelDistance,
-  visibleSymbols,
-} from "./reel-motion.js";
+import { mod, positionAt, spinDuration, travelDistance, visibleSymbols } from "./reel-motion.js";
+import { sampleClip } from "./rig/clip.js";
+import { MASCOT_CLIPS, MASCOT_RIG } from "./rig/mascot.js";
+import type { MascotClip } from "./rig/mascot.js";
+import { RigView } from "./rig/pixi-rig.js";
+import { ClipPlayer } from "./rig/player.js";
+import type { ClipDef } from "./rig/types.js";
+import { SYMBOL_CLIPS, isBlinking, symbolClipFor } from "./symbol-clips.js";
 import { Timeline, ease } from "./timeline.js";
 
 /**
- * PixiJS game view (vertical slice). Implements the controller's
- * `Presenter`: it animates what the service decided and reports nothing
- * back except player input. All timing comes from the deterministic
- * `Timeline`, advanced by the Pixi ticker.
+ * PixiJS game view. Implements the controller's `Presenter`: it animates
+ * what the service decided and reports nothing back except player input.
+ * All timing comes from the deterministic `Timeline` and clip players,
+ * advanced by the Pixi ticker; every duration comes from the pace
+ * (normal, turbo, reduced), never from the outcome.
  */
 
 export interface GameViewOptions {
   readonly container: HTMLElement;
   readonly reducedMotion: boolean;
+  readonly muted?: boolean;
   readonly onSpin: () => void;
   readonly onBet: (direction: -1 | 1) => void;
+  readonly onAutoplay?: () => void;
+  readonly onTurbo?: () => void;
+  readonly onMute?: () => void;
   /** Text for the screen-reader live region. */
   readonly onAnnounce?: (text: string) => void;
 }
@@ -59,18 +78,50 @@ const FRAME_WINDOW = 46;
 const GRAIN_ALPHA = 0.22;
 const LINE_COLOURS = [0xe74c3c, 0x27ae60, 0x2980b9, 0x8e44ad, 0xd35400, 0x16a085, 0xc0392b];
 const ROWS = 3;
+const REELS = 5;
+/** Default autoplay run started by the AUTO button. */
+export const AUTOPLAY_BUTTON_COUNT = 10;
+const MAX_PARTICLES = 80;
 
 interface Button {
   readonly root: Container;
   readonly bg: Graphics;
   readonly label: Text;
+  readonly width: number;
+  readonly height: number;
+  readonly colour: number;
   enabled: boolean;
+}
+
+/** One reel cell: `body` takes the win clip transform, `fitted` scales the art into the cell. */
+interface Cell {
+  readonly root: Container;
+  readonly body: Container;
+  readonly fitted: Container;
+  readonly sprite: Sprite;
+  readonly lids: Graphics;
+  symbolId: string | null;
+  /** Row currently shown (-1…3), set when the reel is drawn. */
+  row: number;
+}
+
+interface SymbolAnimation {
+  readonly cell: Cell;
+  readonly clip: ClipDef;
+  readonly start: number;
+}
+
+interface LiveParticle {
+  readonly particle: Particle;
+  readonly sprite: Sprite;
 }
 
 interface Scene {
   readonly root: Container;
-  readonly reelSprites: Sprite[][];
+  readonly cells: Cell[][];
   readonly lines: Graphics;
+  readonly fx: Container;
+  readonly mascot: RigView | null;
   readonly banner: Container;
   readonly bannerTitle: Text;
   readonly bannerText: Text;
@@ -81,7 +132,14 @@ interface Scene {
   readonly spin: Button;
   readonly betDown: Button;
   readonly betUp: Button;
+  readonly turbo: Button;
+  readonly auto: Button;
+  readonly mute: Button;
 }
+
+const SYMBOL_EYES: Readonly<
+  Record<string, { readonly eyes: readonly (readonly number[])[]; readonly lid: string }>
+> = MANIFEST.symbolEyes;
 
 export class GameView implements Presenter {
   readonly timeline = new Timeline();
@@ -97,16 +155,29 @@ export class GameView implements Presenter {
   private snapshot: ControllerSnapshot | null = null;
   private winText = "";
   private highlighted: SpinRecord | null = null;
+  private lineProgress = 1;
   private bannerVisible = false;
   private destroyed = false;
+  private turbo = false;
+  private spinning = false;
+  /** Animation clock (ms), advanced with the timeline. */
+  private animTime = 0;
+  private readonly mascotPlayer: ClipPlayer;
+  private symbolAnims: SymbolAnimation[] = [];
+  private particles: LiveParticle[] = [];
+  private readonly audio: AudioEngine;
 
   private constructor(
     private readonly app: Application,
     private readonly options: GameViewOptions,
   ) {
     this.layout = computeLayout(options.container.clientWidth, options.container.clientHeight);
+    this.mascotPlayer = new ClipPlayer(new Map(MASCOT_CLIPS.map((c) => [c.id, c])), "idle", {
+      reducedMotion: options.reducedMotion,
+    });
+    this.audio = new AudioEngine(options.muted ?? false);
     app.ticker.add((ticker) => {
-      this.timeline.advance(ticker.deltaMS);
+      this.tick(ticker.deltaMS);
     });
   }
 
@@ -131,6 +202,36 @@ export class GameView implements Presenter {
     return this.options.reducedMotion;
   }
 
+  get isTurbo(): boolean {
+    return this.turbo;
+  }
+
+  get muted(): boolean {
+    return this.audio.isMuted;
+  }
+
+  private get pace(): PaceSettings {
+    return PACES[paceFor(this.options.reducedMotion, this.turbo)];
+  }
+
+  // ── Player-facing settings ───────────────────────────────────────────────
+
+  setTurbo(on: boolean): void {
+    this.turbo = on;
+    this.refreshHud();
+  }
+
+  setMuted(muted: boolean): void {
+    this.audio.setMuted(muted);
+    if (!muted) this.audio.unlock();
+    this.refreshHud();
+  }
+
+  /** Call from a user gesture so audio may start (browser autoplay policy). */
+  unlockAudio(): void {
+    this.audio.unlock();
+  }
+
   // ── Presenter ────────────────────────────────────────────────────────────
 
   async loadAssets(): Promise<void> {
@@ -148,24 +249,27 @@ export class GameView implements Presenter {
   async presentSpin(spin: SpinRecord, round: RoundView): Promise<void> {
     const config = this.config;
     if (config === null || this.destroyed) return;
-    this.highlighted = null;
-    this.drawLines();
+    const pace = this.pace;
+    this.clearWinDisplay();
     this.setMode(spin.mode);
-    const timing = this.options.reducedMotion ? REDUCED_MOTION_TIMING : NORMAL_TIMING;
+    this.spinning = true;
+    this.mascotPlayer.setBase("spin");
+    this.sound("spinStart");
     const strips = config.reelSets[spin.mode];
     await Promise.all(
-      strips.map((strip, reel) => {
+      strips.map(async (strip, reel) => {
         const from = this.positions[reel] ?? 0;
         const target = spin.stops[reel] ?? 0;
-        const distance = travelDistance(from, target, strip.length, timing.minSymbols);
-        return this.timeline.tween(
-          spinDuration(reel, timing),
+        const distance = travelDistance(from, target, strip.length, pace.reel.minSymbols);
+        await this.timeline.tween(
+          spinDuration(reel, pace.reel),
           (t) => {
             this.positions[reel] = positionAt(from, distance, t);
             this.drawReel(reel);
           },
-          this.options.reducedMotion ? ease.outCubic : ease.outBack,
+          pace.motion ? ease.outBack : ease.outCubic,
         );
+        this.sound("reelStop");
       }),
     );
     // Land exactly on the authoritative stops.
@@ -173,13 +277,23 @@ export class GameView implements Presenter {
       this.positions[reel] = stop;
     });
     this.drawAllReels();
-    this.highlighted = spin;
-    this.drawLines();
+    this.spinning = false;
+    this.mascotPlayer.setBase("idle");
+
+    const hasWin = spin.lineWins.length > 0 || spin.scatter.count >= 3;
     if (spin.winCoins > 0) this.winText = `Spin win ${credits(spin.win, config)}`;
     this.refreshHud();
     this.options.onAnnounce?.(describeSpin(spin, round, config));
-    const hasWin = spin.lineWins.length > 0 || spin.scatter.count >= 3;
-    await this.timeline.wait(hasWin ? (this.options.reducedMotion ? 500 : 1100) : 150);
+    if (hasWin) {
+      this.highlighted = spin;
+      this.animateWinningSymbols(spin, config);
+      if (spin.mode === "free" && spin.winCoins > 0) this.sound("win");
+      await this.timeline.tween(pace.lineDrawMs, (t) => {
+        this.lineProgress = t;
+        this.drawLines();
+      });
+    }
+    await this.timeline.wait(hasWin ? pace.winHoldMs : pace.noWinHoldMs);
   }
 
   async presentFeatureIntro(round: RoundView, resumed: boolean): Promise<void> {
@@ -189,20 +303,30 @@ export class GameView implements Presenter {
     this.options.onAnnounce?.(
       `${resumed ? "Resuming free spins" : "Free spins"}: ${awarded} spins, all wins times ${multiplier}.`,
     );
+    this.sound("featureIntro");
+    void this.mascotPlayer.play("featureIntro");
+    this.bannerBurst(seedFrom(`${round.id}:intro`));
     await this.showBanner(
       resumed ? "FREE SPINS RESUMED" : "FREE SPINS",
       `${awarded} spins · all wins ×${multiplier}`,
-      this.options.reducedMotion ? 700 : 1600,
     );
   }
 
   async presentFeatureOutro(round: RoundView): Promise<void> {
     const config = this.config;
     if (config === null) return;
-    const featureWin = round.spins.slice(1).reduce((sum, s) => sum + s.win, 0n);
-    const text = `Feature win ${credits(featureWin as typeof round.win, config)}`;
-    this.options.onAnnounce?.(`Free spins complete. ${text} credits.`);
-    await this.showBanner("FEATURE COMPLETE", text, this.options.reducedMotion ? 700 : 1600);
+    const featureWin = round.spins.slice(1).reduce((sum, s) => sum + s.win, 0n) as Minor;
+    const text = (amount: Minor) => `Feature win ${credits(amount, config)}`;
+    this.options.onAnnounce?.(`Free spins complete. ${text(featureWin)} credits.`);
+    this.sound("featureOutro");
+    void this.mascotPlayer.play("featureOutro");
+    // Counts up to the exact amount; the last frame always shows the total.
+    const countUp = (t: number) => {
+      if (this.scene === null) return;
+      const shown = t >= 1 ? featureWin : (BigInt(Math.floor(Number(featureWin) * t)) as Minor);
+      this.scene.bannerText.text = text(shown);
+    };
+    await this.showBanner("FEATURE COMPLETE", text(0n as Minor), countUp);
   }
 
   async presentRoundEnd(round: RoundView): Promise<void> {
@@ -212,8 +336,20 @@ export class GameView implements Presenter {
     this.winText = winLabel(kind, credits(round.win, config));
     this.refreshHud();
     this.options.onAnnounce?.(describeRoundEnd(round, config));
+    const sound = soundForOutcome(kind);
+    if (sound !== null) this.sound(sound);
+    const reaction: Record<typeof kind, MascotClip | null> = {
+      none: null,
+      returned: "nod",
+      win: "win",
+      big: "bigWin",
+    };
+    const clip = reaction[kind];
+    if (clip !== null) void this.mascotPlayer.play(clip);
     const scene = this.scene;
-    if (kind === "big" && scene !== null && !this.options.reducedMotion) {
+    const pace = this.pace;
+    if (kind === "big" && pace.motion) this.coinShower(seedFrom(round.id));
+    if (kind === "big" && scene !== null && pace.motion) {
       await this.timeline.tween(
         700,
         (t) => scene.win.scale.set(1 + 0.25 * Math.sin(Math.PI * t)),
@@ -235,8 +371,7 @@ export class GameView implements Presenter {
     }
     if (snapshot.state === "REQUESTING") {
       this.winText = "";
-      this.highlighted = null;
-      this.drawLines();
+      this.clearWinDisplay();
     }
     this.refreshHud();
   }
@@ -260,8 +395,13 @@ export class GameView implements Presenter {
     if (this.destroyed) return;
     this.destroyed = true;
     this.timeline.cancelAll();
+    this.mascotPlayer.stop();
+    this.audio.destroy();
+    this.scene?.mascot?.destroy();
     this.scene?.root.destroy({ children: true });
     this.scene = null;
+    this.particles = [];
+    this.symbolAnims = [];
     this.app.destroy({ removeView: true }, { children: true });
     this.destroyOwnTextures();
     this.textures.clear();
@@ -269,10 +409,174 @@ export class GameView implements Presenter {
     this.art = null;
   }
 
+  // ── Frame update ─────────────────────────────────────────────────────────
+
+  private tick(dt: number): void {
+    this.timeline.advance(dt);
+    if (!(dt > 0)) return;
+    this.animTime += dt;
+    this.mascotPlayer.advance(dt);
+    const scene = this.scene;
+    if (scene === null) return;
+    scene.mascot?.update(this.mascotPlayer.pose());
+    this.updateSymbolAnimations();
+    this.updateBlinks(scene);
+    this.updateParticles(dt);
+  }
+
+  private updateSymbolAnimations(): void {
+    if (this.symbolAnims.length === 0) return;
+    this.symbolAnims = this.symbolAnims.filter((a) => {
+      const elapsed = this.animTime - a.start;
+      const done = elapsed >= a.clip.duration;
+      const pose = sampleClip(a.clip, Math.min(elapsed, a.clip.duration)).get("body") ?? {};
+      a.cell.body.position.set(pose.x ?? 0, pose.y ?? 0);
+      a.cell.body.rotation = pose.rotation ?? 0;
+      a.cell.body.scale.set(pose.scaleX ?? 1, pose.scaleY ?? 1);
+      return !done;
+    });
+  }
+
+  private updateBlinks(scene: Scene): void {
+    const blinking = this.pace.motion && !this.spinning;
+    scene.cells.forEach((cells, reel) => {
+      for (const cell of cells) {
+        cell.lids.visible =
+          blinking && cell.row >= 0 && cell.row < ROWS && isBlinking(reel, cell.row, this.animTime);
+      }
+    });
+  }
+
+  private updateParticles(dt: number): void {
+    if (this.particles.length === 0) return;
+    const alive = new Set(
+      stepParticles(
+        this.particles.map((p) => p.particle),
+        dt,
+      ),
+    );
+    this.particles = this.particles.filter(({ particle, sprite }) => {
+      if (!alive.has(particle)) {
+        sprite.destroy();
+        return false;
+      }
+      sprite.position.set(particle.x, particle.y);
+      sprite.rotation = particle.rotation;
+      sprite.alpha = particleAlpha(particle);
+      return true;
+    });
+  }
+
+  // ── Effects ──────────────────────────────────────────────────────────────
+
+  private sound(id: SoundId): void {
+    this.audio.play(id);
+  }
+
+  private spawn(particles: Particle[]): void {
+    const scene = this.scene;
+    const art = this.art;
+    if (scene === null || art === null || !this.pace.motion) return;
+    const room = MAX_PARTICLES - this.particles.length;
+    for (const particle of particles.slice(0, Math.max(0, room))) {
+      const texture = art.frame(particle.kind === "coin" ? "fx/coin" : "fx/star");
+      if (texture === undefined) continue;
+      const sprite = new Sprite(texture);
+      sprite.anchor.set(0.5);
+      sprite.scale.set(particle.scale);
+      sprite.position.set(particle.x, particle.y);
+      scene.fx.addChild(sprite);
+      this.particles.push({ particle, sprite });
+    }
+  }
+
+  private sparkle(
+    seed: number,
+    x: number,
+    y: number,
+    count: number,
+    kind: ParticleKind = "star",
+  ): void {
+    this.spawn(
+      burst(seed, { kind, count, x, y, speed: [180, 420], angle: [-Math.PI, 0], life: [450, 800] }),
+    );
+  }
+
+  private coinShower(seed: number): void {
+    const L = this.layout;
+    const parts: Particle[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      parts.push(
+        ...burst(seed + i, {
+          kind: "coin",
+          count: 9,
+          x: L.reels.x + (i + 0.5) * L.cell.width,
+          y: L.reels.y + L.reels.height,
+          speed: [700, 1100],
+          angle: [-Math.PI * 0.62, -Math.PI * 0.38],
+          life: [1100, 1500],
+        }),
+      );
+    }
+    this.spawn(parts);
+  }
+
+  private bannerBurst(seed: number): void {
+    const b = this.layout.banner;
+    this.sparkle(seed, b.x + b.width * 0.15, b.y + b.height / 2, 8);
+    this.sparkle(seed + 1, b.x + b.width * 0.85, b.y + b.height / 2, 8);
+  }
+
+  private animateWinningSymbols(spin: SpinRecord, config: GameConfig): void {
+    const scene = this.scene;
+    if (scene === null) return;
+    const positions = new Map<string, readonly [number, number]>();
+    for (const w of spin.lineWins) for (const p of w.positions) positions.set(`${p[0]}:${p[1]}`, p);
+    if (spin.scatter.count >= 3)
+      for (const p of spin.scatter.positions) positions.set(`${p[0]}:${p[1]}`, p);
+    const seed = seedFrom(`${spin.index}:${spin.stops.join(",")}`);
+    let i = 0;
+    for (const [reel, row] of positions.values()) {
+      const cell = scene.cells[reel]?.find((c) => c.row === row);
+      const id = spin.window[reel]?.[row];
+      const symbol = config.symbols.find((s) => s.id === id);
+      if (cell === undefined || symbol === undefined) continue;
+      if (this.pace.motion) {
+        this.symbolAnims = this.symbolAnims.filter((a) => a.cell !== cell);
+        this.symbolAnims.push({
+          cell,
+          clip: SYMBOL_CLIPS[symbolClipFor(symbol.kind, symbol.tier)],
+          start: this.animTime,
+        });
+      }
+      const { x, y } = cellCentre(this.layout, reel, row);
+      this.sparkle(seed + i, x, y - this.layout.cell.height * 0.2, 4);
+      i += 1;
+    }
+  }
+
+  private clearWinDisplay(): void {
+    this.highlighted = null;
+    this.lineProgress = 1;
+    for (const a of this.symbolAnims) {
+      a.cell.body.position.set(0, 0);
+      a.cell.body.rotation = 0;
+      a.cell.body.scale.set(1);
+    }
+    this.symbolAnims = [];
+    this.drawLines();
+  }
+
   // ── Scene ────────────────────────────────────────────────────────────────
+
+  private destroyOwnTextures(): void {
+    for (const texture of this.ownTextures) texture.destroy(true);
+    this.ownTextures = [];
+  }
 
   private setConfig(config: GameConfig): void {
     this.config = config;
+    this.scene?.mascot?.destroy();
     this.scene?.root.destroy({ children: true });
     this.scene = null;
     this.destroyOwnTextures();
@@ -290,11 +594,6 @@ export class GameView implements Presenter {
     this.buildScene();
   }
 
-  private destroyOwnTextures(): void {
-    for (const texture of this.ownTextures) texture.destroy(true);
-    this.ownTextures = [];
-  }
-
   private setMode(mode: GameMode): void {
     if (mode === this.mode || this.config === null) return;
     this.mode = mode;
@@ -304,37 +603,19 @@ export class GameView implements Presenter {
   }
 
   private buildScene(): void {
+    this.scene?.mascot?.destroy();
     this.scene?.root.destroy({ children: true });
     this.scene = null;
+    for (const { sprite } of this.particles) sprite.destroy();
+    this.particles = [];
+    this.symbolAnims = [];
     if (this.config === null) return;
     const L = this.layout;
     const root = new Container();
     root.scale.set(L.scale);
     root.position.set(L.offsetX, L.offsetY);
 
-    const background = new Container();
-    const art = this.art;
-    if (art === null) {
-      background.addChild(new Graphics().rect(0, 0, L.width, L.height).fill({ color: PAPER }));
-    } else {
-      // Cover the whole canvas, including the letterbox around the logical stage.
-      const view = {
-        x: -L.offsetX / L.scale,
-        y: -L.offsetY / L.scale,
-        width: this.app.screen.width / L.scale,
-        height: this.app.screen.height / L.scale,
-      };
-      const cover = Math.max(view.width / L.width, view.height / L.height);
-      const wall = new Sprite(art.background[L.orientation]);
-      wall.setSize(L.width * cover, L.height * cover);
-      wall.position.set(
-        view.x + (view.width - wall.width) / 2,
-        view.y + (view.height - wall.height) / 2,
-      );
-      const grain = new TilingSprite({ texture: art.grain, ...view });
-      grain.alpha = GRAIN_ALPHA;
-      background.addChild(wall, grain);
-    }
+    const background = this.buildBackground();
     const title = text(
       "LUCKY GARAGE",
       L.orientation === "landscape" ? 84 : 110,
@@ -357,30 +638,42 @@ export class GameView implements Presenter {
       .rect(L.reels.x, L.reels.y, L.reels.width, L.reels.height)
       .fill(0xffffff);
     reelsLayer.mask = mask;
-    const reelSprites = Array.from({ length: 5 }, () =>
+    const cells = Array.from({ length: REELS }, () =>
       Array.from({ length: ROWS + 1 }, () => {
-        const sprite = new Sprite();
-        reelsLayer.addChild(sprite);
-        return sprite;
+        const cell = makeCell();
+        reelsLayer.addChild(cell.root);
+        return cell;
       }),
     );
     const lines = new Graphics();
+    const fx = new Container();
 
     const banner = new Container();
     const bannerBg = new Graphics()
-      .roundRect(L.banner.x, L.banner.y, L.banner.width, L.banner.height, 30)
+      .roundRect(-L.banner.width / 2, -L.banner.height / 2, L.banner.width, L.banner.height, 30)
       .fill({ color: INK, alpha: 0.9 })
       .stroke({ width: 8, color: 0xf1c40f });
     const bannerTitle = text("", 76, 0xf1c40f, "400", DISPLAY_FONT);
     bannerTitle.anchor.set(0.5);
-    bannerTitle.position.set(L.banner.x + L.banner.width / 2, L.banner.y + 85);
+    bannerTitle.position.set(0, -35);
     const bannerText = text("", 44, PAPER, "700");
     bannerText.anchor.set(0.5);
-    bannerText.position.set(L.banner.x + L.banner.width / 2, L.banner.y + 170);
+    bannerText.position.set(0, 50);
     banner.addChild(bannerBg, bannerTitle, bannerText);
+    banner.position.set(L.banner.x + L.banner.width / 2, L.banner.y + L.banner.height / 2);
     banner.visible = this.bannerVisible;
 
     const hud = this.buildHud(L.hud);
+    const mascot = this.buildMascot();
+    // Portrait shrinks most on phones: 128 logical px stay ≥ 44 CSS px at 375 px wide.
+    const muteSize = L.orientation === "landscape" ? 76 : 128;
+    const mute = button("", muteSize, muteSize, 0x5d6d7e, () => {
+      this.click();
+      this.options.onMute?.();
+    });
+    // Landscape: top-right corner. Portrait: inside the HUD's top-right corner (the title fills the top).
+    if (L.orientation === "landscape") mute.root.position.set(L.width - muteSize - 24, 24);
+    else mute.root.position.set(L.hud.x + L.hud.width - muteSize - 24, L.hud.y + 24);
     root.addChild(
       background,
       title,
@@ -391,14 +684,68 @@ export class GameView implements Presenter {
       frame.over,
       lines,
       hud.container,
+      ...(mascot ? [mascot.root] : []),
+      mute.root,
+      fx,
       banner,
     );
     this.app.stage.removeChildren();
     this.app.stage.addChild(root);
-    this.scene = { root, reelSprites, lines, banner, bannerTitle, bannerText, ...hud.parts };
+    this.scene = {
+      root,
+      cells,
+      lines,
+      fx,
+      mascot,
+      banner,
+      bannerTitle,
+      bannerText,
+      mute,
+      ...hud.parts,
+    };
     this.drawAllReels();
     this.drawLines();
     this.refreshHud();
+  }
+
+  private buildBackground(): Container {
+    const L = this.layout;
+    const background = new Container();
+    const art = this.art;
+    if (art === null) {
+      background.addChild(new Graphics().rect(0, 0, L.width, L.height).fill({ color: PAPER }));
+      return background;
+    }
+    // Cover the whole canvas, including the letterbox around the logical stage.
+    const view = {
+      x: -L.offsetX / L.scale,
+      y: -L.offsetY / L.scale,
+      width: this.app.screen.width / L.scale,
+      height: this.app.screen.height / L.scale,
+    };
+    const cover = Math.max(view.width / L.width, view.height / L.height);
+    const wall = new Sprite(art.background[L.orientation]);
+    wall.setSize(L.width * cover, L.height * cover);
+    wall.position.set(
+      view.x + (view.width - wall.width) / 2,
+      view.y + (view.height - wall.height) / 2,
+    );
+    const grain = new TilingSprite({ texture: art.grain, ...view });
+    grain.alpha = GRAIN_ALPHA;
+    background.addChild(wall, grain);
+    return background;
+  }
+
+  private buildMascot(): RigView | null {
+    const art = this.art;
+    const hose = art?.frame("rope/hose");
+    if (art === null || hose === undefined) return null;
+    const view = new RigView(MASCOT_RIG, (id) => art.frame(id), hose);
+    const { x, y, scale } = this.layout.mascot;
+    view.root.position.set(x, y);
+    view.root.scale.set(scale);
+    view.update(this.mascotPlayer.pose());
+    return view;
   }
 
   /**
@@ -415,14 +762,13 @@ export class GameView implements Presenter {
         .stroke({ width: 10, color: INK });
       return { under: panel, over: new Container() };
     }
-    // Reel backing behind the frame's transparent window.
     const backing = new Graphics()
       .rect(reels.x - 8, reels.y - 8, reels.width + 16, reels.height + 16)
       .fill({ color: PAPER });
     const { border } = MANIFEST.frame;
     const inset = FRAME_WINDOW * FRAME_SCALE;
     const frame = new NineSliceSprite({
-      texture: art.frame,
+      texture: art.reelFrame,
       leftWidth: border,
       rightWidth: border,
       topHeight: border,
@@ -452,16 +798,26 @@ export class GameView implements Presenter {
       container.addChild(caption, value);
       return value;
     };
-    const spin = button("SPIN", landscape ? 260 : 360, landscape ? 130 : 150, 0xc0392b, () => {
+    const spin = button("SPIN", landscape ? 230 : 360, landscape ? 130 : 150, 0xc0392b, () => {
       this.options.onSpin();
     });
     // Portrait scales down most on phones: 132 logical px stay ≥ 44 CSS px at 360 px wide.
     const betSize = landscape ? 80 : 132;
     const betDown = button("−", betSize, betSize, 0x5d6d7e, () => {
+      this.click();
       this.options.onBet(-1);
     });
     const betUp = button("+", betSize, betSize, 0x5d6d7e, () => {
+      this.click();
       this.options.onBet(1);
+    });
+    const turbo = button("TURBO", landscape ? 120 : 240, landscape ? 80 : 128, 0x5d6d7e, () => {
+      this.click();
+      this.options.onTurbo?.();
+    });
+    const auto = button("AUTO", landscape ? 140 : 240, landscape ? 80 : 128, 0x3f8f86, () => {
+      this.click();
+      this.options.onAutoplay?.();
     });
 
     let balance: Text;
@@ -470,13 +826,15 @@ export class GameView implements Presenter {
     let feature: Text;
     if (landscape) {
       balance = field("BALANCE", area.x + 40, area.y + 40);
-      bet = field("BET", area.x + 400, area.y + 40);
-      betDown.root.position.set(area.x + 620, area.y + 50);
-      betUp.root.position.set(area.x + 720, area.y + 50);
-      win = field("WIN", area.x + 860, area.y + 40);
-      spin.root.position.set(area.x + area.width - 300, area.y + 25);
+      bet = field("BET", area.x + 330, area.y + 40);
+      betDown.root.position.set(area.x + 520, area.y + 50);
+      betUp.root.position.set(area.x + 610, area.y + 50);
+      win = field("WIN", area.x + 730, area.y + 40);
       feature = text("", 30, 0x8e44ad, "700");
-      feature.position.set(area.x + 860, area.y + 132);
+      feature.position.set(area.x + 730, area.y + 132);
+      turbo.root.position.set(area.x + 1050, area.y + 50);
+      auto.root.position.set(area.x + 1185, area.y + 50);
+      spin.root.position.set(area.x + 1345, area.y + 25);
     } else {
       balance = field("BALANCE", area.x + 50, area.y + 50);
       win = field("WIN", area.x + 560, area.y + 50);
@@ -486,14 +844,24 @@ export class GameView implements Presenter {
       feature = text("", 34, 0x8e44ad, "700");
       feature.position.set(area.x + 560, area.y + 240);
       spin.root.position.set(area.x + (area.width - 360) / 2, area.y + 400);
+      turbo.root.position.set(area.x + area.width - 270, area.y + 372);
+      auto.root.position.set(area.x + area.width - 270, area.y + 508);
     }
     win.anchor.set(0, 0);
-    container.addChild(feature, betDown.root, betUp.root, spin.root);
-    return { container, parts: { balance, bet, win, feature, spin, betDown, betUp } };
+    container.addChild(feature, betDown.root, betUp.root, turbo.root, auto.root, spin.root);
+    return {
+      container,
+      parts: { balance, bet, win, feature, spin, betDown, betUp, turbo, auto },
+    };
+  }
+
+  private click(): void {
+    this.audio.unlock();
+    this.sound("click");
   }
 
   private drawAllReels(): void {
-    for (let reel = 0; reel < 5; reel += 1) this.drawReel(reel);
+    for (let reel = 0; reel < REELS; reel += 1) this.drawReel(reel);
   }
 
   private drawReel(reel: number): void {
@@ -501,27 +869,55 @@ export class GameView implements Presenter {
     const config = this.config;
     if (scene === null || config === null) return;
     const strip = config.reelSets[this.mode][reel];
-    const sprites = scene.reelSprites[reel];
-    if (strip === undefined || sprites === undefined) return;
+    const cells = scene.cells[reel];
+    if (strip === undefined || cells === undefined) return;
     const L = this.layout;
     visibleSymbols(this.positions[reel] ?? 0, strip.length, ROWS).forEach((visible, i) => {
-      const sprite = sprites[i];
+      const cell = cells[i];
       const id = strip[visible.index];
-      if (sprite === undefined || id === undefined) return;
-      sprite.texture = this.textures.get(id) ?? sprite.texture;
-      // Fit inside the cell keeping the art's aspect ratio (portrait cells are square).
-      const fit = Math.min(
-        L.cell.width / sprite.texture.width,
-        L.cell.height / sprite.texture.height,
-      );
-      sprite.anchor.set(0.5);
-      sprite.scale.set(fit);
-      sprite.position.set(
+      if (cell === undefined || id === undefined) return;
+      if (cell.symbolId !== id)
+        this.setCellSymbol(
+          cell,
+          config.symbols.find((s) => s.id === id),
+          id,
+        );
+      cell.row = Number.isInteger(visible.offset) ? visible.offset : -1;
+      cell.root.position.set(
         L.reels.x + (reel + 0.5) * L.cell.width,
         L.reels.y + (visible.offset + 0.5) * L.cell.height,
       );
-      sprite.alpha = 1;
     });
+  }
+
+  private setCellSymbol(cell: Cell, symbol: SymbolDef | undefined, id: SymbolId): void {
+    const texture = this.textures.get(id);
+    cell.symbolId = id;
+    if (texture !== undefined) cell.sprite.texture = texture;
+    const L = this.layout;
+    // Fit inside the cell keeping the art's aspect ratio (portrait cells are square).
+    const fit = Math.min(
+      L.cell.width / cell.sprite.texture.width,
+      L.cell.height / cell.sprite.texture.height,
+    );
+    cell.fitted.scale.set(fit);
+    // Eyelids in symbol-art coordinates (origin at the art's top-left).
+    cell.lids.clear();
+    const eyes = symbol === undefined || this.art === null ? undefined : SYMBOL_EYES[symbol.id];
+    if (eyes !== undefined) {
+      const w = cell.sprite.texture.width;
+      const h = cell.sprite.texture.height;
+      for (const [cx = 0, cy = 0, rx = 0, ry = 0] of eyes.eyes) {
+        cell.lids
+          .ellipse(cx - w / 2, cy - h / 2, rx + 2, ry + 2)
+          .fill({ color: eyes.lid })
+          .stroke({ width: 4, color: INK })
+          .moveTo(cx - w / 2 - rx, cy - h / 2 + 2)
+          .quadraticCurveTo(cx - w / 2, cy - h / 2 + ry * 0.7, cx - w / 2 + rx, cy - h / 2 + 2)
+          .stroke({ width: 3, color: INK });
+      }
+    }
+    cell.lids.visible = false;
   }
 
   private drawLines(): void {
@@ -531,15 +927,16 @@ export class GameView implements Presenter {
     const spin = this.highlighted;
     if (spin === null) return;
     const L = this.layout;
+    const progress = this.lineProgress;
     spin.lineWins.forEach((w, i) => {
       const colour = LINE_COLOURS[i % LINE_COLOURS.length] ?? 0xe74c3c;
       const line = this.config?.paylines.find((p) => p.id === w.paylineId);
       if (line === undefined) return;
-      line.rows.forEach((row, reel) => {
-        const { x, y } = cellCentre(L, reel, row);
-        if (reel === 0) scene.lines.moveTo(L.reels.x - 10, y);
-        scene.lines.lineTo(x, y);
-      });
+      const points = [
+        { x: L.reels.x - 10, y: cellCentre(L, 0, line.rows[0] ?? 0).y },
+        ...line.rows.map((row, reel) => cellCentre(L, reel, row)),
+      ];
+      drawPartialPolyline(scene.lines, points, progress);
       scene.lines.stroke({ width: 10, color: colour, alpha: 0.85, cap: "round", join: "round" });
       for (const [reel, row] of w.positions) {
         scene.lines
@@ -550,7 +947,7 @@ export class GameView implements Presenter {
             L.cell.height - 12,
             24,
           )
-          .stroke({ width: 8, color: colour });
+          .stroke({ width: 8, color: colour, alpha: progress });
       }
     });
     for (const [reel, row] of spin.scatter.count >= 3 ? spin.scatter.positions : []) {
@@ -562,11 +959,17 @@ export class GameView implements Presenter {
           L.cell.height - 12,
           24,
         )
-        .stroke({ width: 10, color: 0xf1c40f });
+        .stroke({ width: 10, color: 0xf1c40f, alpha: progress });
     }
   }
 
-  private async showBanner(title: string, body: string, holdMs: number): Promise<void> {
+  /** Shows the banner: pops in, holds, fades out. `during(t)` runs over the hold. */
+  private async showBanner(
+    title: string,
+    body: string,
+    during?: (t: number) => void,
+  ): Promise<void> {
+    const pace = this.pace;
     const scene = this.scene;
     this.bannerVisible = true;
     if (scene !== null) {
@@ -575,11 +978,24 @@ export class GameView implements Presenter {
       scene.banner.visible = true;
       scene.banner.alpha = 0;
     }
-    await this.timeline.tween(this.options.reducedMotion ? 0 : 250, (t) => {
-      if (this.scene) this.scene.banner.alpha = t;
-    });
-    await this.timeline.wait(holdMs);
-    await this.timeline.tween(this.options.reducedMotion ? 0 : 250, (t) => {
+    await this.timeline.tween(
+      pace.fadeMs,
+      (t) => {
+        if (!this.scene) return;
+        this.scene.banner.alpha = Math.min(1, t * 1.5);
+        this.scene.banner.scale.set(pace.motion ? 0.6 + 0.4 * t : 1);
+      },
+      ease.outBack,
+    );
+    if (this.scene) this.scene.banner.scale.set(1);
+    if (during !== undefined) {
+      const count = Math.min(this.pace.countUpMs, pace.bannerMs);
+      await this.timeline.tween(count, during, ease.outCubic);
+      await this.timeline.wait(pace.bannerMs - count);
+    } else {
+      await this.timeline.wait(pace.bannerMs);
+    }
+    await this.timeline.tween(pace.fadeMs, (t) => {
       if (this.scene) this.scene.banner.alpha = 1 - t;
     });
     this.bannerVisible = false;
@@ -597,18 +1013,72 @@ export class GameView implements Presenter {
     const lines = config.paylines.length;
     scene.bet.text = credits((BigInt(coin) * BigInt(lines)) as RoundView["stake"], config);
     scene.win.text = this.winText === "" ? "—" : this.winText;
-    // Long amounts ("Big win 12345.67") shrink so they never reach the spin button.
-    scene.win.style.fontSize = scene.win.text.length > 14 ? 38 : 48;
+    // Long amounts ("Big win 12345.67") shrink so they never reach the buttons.
+    scene.win.style.fontSize = 48;
+    const maxWidth = this.layout.orientation === "landscape" ? 300 : 260;
+    const natural = scene.win.width / scene.win.scale.x; // unaffected by the big-win pulse
+    if (natural > maxWidth) {
+      scene.win.style.fontSize = Math.max(26, Math.floor((48 * maxWidth) / natural));
+    }
     const feature = snapshot.round?.feature;
     scene.feature.text =
       feature !== null && feature !== undefined && snapshot.state.startsWith("FEATURE")
         ? `Free spins ${feature.played}/${feature.awarded} · ×${config.features.freeSpins.multiplier}`
         : "";
+    const autoplay = snapshot.autoplay;
+    const autoRunning = autoplay?.active === true;
     const idle = snapshot.state === "IDLE";
     const values = config.stake.coinValues;
-    setEnabled(scene.spin, idle);
-    setEnabled(scene.betDown, idle && coin > (values[0] ?? coin));
-    setEnabled(scene.betUp, idle && coin < (values.at(-1) ?? coin));
+    setEnabled(scene.spin, idle && !autoRunning);
+    setEnabled(scene.betDown, idle && !autoRunning && coin > (values[0] ?? coin));
+    setEnabled(scene.betUp, idle && !autoRunning && coin < (values.at(-1) ?? coin));
+    setLabel(
+      scene.auto,
+      autoRunning ? `STOP ${autoplay.total - autoplay.played}` : `AUTO ${AUTOPLAY_BUTTON_COUNT}`,
+    );
+    setFill(scene.auto, autoRunning ? 0xc0392b : 0x3f8f86);
+    setEnabled(scene.auto, autoRunning || idle);
+    setFill(scene.turbo, this.turbo ? 0xe0892f : 0x5d6d7e);
+    setLabel(scene.turbo, this.turbo ? "TURBO ✓" : "TURBO");
+    setEnabled(scene.turbo, !this.options.reducedMotion);
+    drawSpeaker(scene.mute, this.audio.isMuted);
+  }
+}
+
+function makeCell(): Cell {
+  const root = new Container();
+  const body = new Container();
+  const fitted = new Container();
+  const sprite = new Sprite();
+  sprite.anchor.set(0.5);
+  const lids = new Graphics();
+  lids.visible = false;
+  fitted.addChild(sprite, lids);
+  body.addChild(fitted);
+  root.addChild(body);
+  return { root, body, fitted, sprite, lids, symbolId: null, row: -1 };
+}
+
+/** Draws the first `progress` (0…1) of a polyline's length. */
+function drawPartialPolyline(
+  g: Graphics,
+  points: readonly { x: number; y: number }[],
+  progress: number,
+): void {
+  const first = points[0];
+  if (first === undefined) return;
+  const lengths = points
+    .slice(1)
+    .map((p, i) => Math.hypot(p.x - (points[i]?.x ?? 0), p.y - (points[i]?.y ?? 0)));
+  let remaining = lengths.reduce((a, b) => a + b, 0) * Math.max(0, Math.min(1, progress));
+  g.moveTo(first.x, first.y);
+  for (let i = 1; i < points.length && remaining > 0; i += 1) {
+    const a = points[i - 1] ?? first;
+    const b = points[i] ?? first;
+    const len = lengths[i - 1] ?? 0;
+    const f = len === 0 ? 1 : Math.min(1, remaining / len);
+    g.lineTo(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f);
+    remaining -= len;
   }
 }
 
@@ -634,25 +1104,73 @@ function button(
   onTap: () => void,
 ): Button {
   const root = new Container();
-  const bg = new Graphics()
-    .roundRect(0, 0, width, height, Math.min(width, height) / 2)
-    .fill({ color: colour })
-    .stroke({ width: 6, color: INK });
-  const caption = text(label, Math.round(height * 0.42), PAPER, "400", DISPLAY_FONT);
+  const bg = new Graphics();
+  const size = Math.round(Math.min(height * 0.42, (width * 1.5) / Math.max(4, label.length)));
+  const caption = text(label, size, PAPER, "400", DISPLAY_FONT);
   caption.anchor.set(0.5);
   caption.position.set(width / 2, height / 2);
   root.addChild(bg, caption);
   root.eventMode = "static";
   root.cursor = "pointer";
-  const state: Button = { root, bg, label: caption, enabled: true };
+  const state: Button = { root, bg, label: caption, width, height, colour, enabled: true };
+  setFill(state, colour);
   root.on("pointertap", () => {
     if (state.enabled) onTap();
   });
   return state;
 }
 
+function setFill(b: Button, colour: number): void {
+  b.bg
+    .clear()
+    .roundRect(0, 0, b.width, b.height, Math.min(b.width, b.height) / 2)
+    .fill({ color: colour })
+    .stroke({ width: 6, color: INK });
+}
+
+function setLabel(b: Button, label: string): void {
+  if (b.label.text === label) return;
+  b.label.text = label;
+  b.label.style.fontSize = Math.round(
+    Math.min(b.height * 0.42, (b.width * 1.5) / Math.max(4, label.length)),
+  );
+}
+
 function setEnabled(b: Button, enabled: boolean): void {
   b.enabled = enabled;
   b.root.alpha = enabled ? 1 : 0.4;
   b.root.cursor = enabled ? "pointer" : "default";
+}
+
+/** Speaker icon on the mute button; crossed out when muted. */
+function drawSpeaker(b: Button, muted: boolean): void {
+  setFill(b, muted ? 0x8a7f72 : 0x5d6d7e);
+  const s = b.width / 76;
+  b.bg
+    .poly([
+      18 * s,
+      30 * s,
+      28 * s,
+      30 * s,
+      40 * s,
+      18 * s,
+      40 * s,
+      58 * s,
+      28 * s,
+      46 * s,
+      18 * s,
+      46 * s,
+    ])
+    .fill({ color: PAPER });
+  if (muted) {
+    b.bg
+      .moveTo(48 * s, 28 * s)
+      .lineTo(62 * s, 48 * s)
+      .moveTo(62 * s, 28 * s)
+      .lineTo(48 * s, 48 * s);
+  } else {
+    b.bg.moveTo(48 * s, 28 * s).quadraticCurveTo(56 * s, 38 * s, 48 * s, 48 * s);
+    b.bg.moveTo(54 * s, 22 * s).quadraticCurveTo(66 * s, 38 * s, 54 * s, 54 * s);
+  }
+  b.bg.stroke({ width: 5 * s, color: PAPER, cap: "round" });
 }

@@ -109,7 +109,12 @@ export async function startService(options: {
 /** A client "page" connected to the service through a real MessageChannel. */
 export function connectPage(
   service: ServiceSide,
-  options: { tokens?: TokenStore; timeoutMs?: number; presenter?: RecordingPresenter } = {},
+  options: {
+    tokens?: TokenStore;
+    timeoutMs?: number;
+    presenter?: RecordingPresenter;
+    autoplayDelayMs?: number;
+  } = {},
 ) {
   const channel = new MessageChannel();
   const stop = serveOnPort(service.host, channel.port1);
@@ -122,6 +127,7 @@ export function connectPage(
     client,
     presenter,
     tokens: options.tokens ?? memoryTokenStore(),
+    autoplayDelayMs: options.autoplayDelayMs ?? 0,
   });
   const close = (): void => {
     controller.destroy();

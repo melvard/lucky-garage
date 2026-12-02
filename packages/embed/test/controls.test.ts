@@ -23,6 +23,7 @@ const snap = (overrides: Partial<ControllerSnapshot>): ControllerSnapshot => ({
   config,
   balance: minor(100_000),
   coinValue: 5,
+  autoplay: null,
   round: null,
   lastError: null,
   ...overrides,
@@ -104,5 +105,34 @@ describe("resume token store", () => {
     const store = tokenStore({ localStorage: broken }, "a");
     store.save("t2");
     expect(store.load()).toBe("t2");
+  });
+});
+
+describe("autoplay, turbo and sound controls", () => {
+  it("disables spin and bet changes while autoplay runs, and offers stop", () => {
+    const state = controlsState(
+      snap({
+        state: "PRESENTING",
+        autoplay: { total: 10, played: 3, active: true, stopReason: null },
+      }),
+    );
+    expect(state.spin).toBe(false);
+    expect(state.betUp).toBe(false);
+    expect(state.autoplay).toEqual({ enabled: true, running: true, remaining: 7 });
+  });
+
+  it("offers autoplay only from IDLE with an affordable bet", () => {
+    expect(controlsState(snap({})).autoplay.enabled).toBe(true);
+    expect(controlsState(snap({ state: "PRESENTING" })).autoplay.enabled).toBe(false);
+    expect(controlsState(snap({ balance: minor(0) })).autoplay.enabled).toBe(false);
+  });
+
+  it("turbo is unavailable with reduced motion", () => {
+    expect(
+      controlsState(snap({}), { turbo: true, muted: false, reducedMotion: true }).turbo,
+    ).toEqual({ enabled: false, on: false });
+    expect(
+      controlsState(snap({}), { turbo: true, muted: true, reducedMotion: false }),
+    ).toMatchObject({ turbo: { enabled: true, on: true }, muted: true });
   });
 });

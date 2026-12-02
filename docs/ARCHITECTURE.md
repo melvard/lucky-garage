@@ -148,12 +148,12 @@ Spin input is accepted only in `IDLE`. Animation reads the authoritative result 
 
 - PixiJS v8, WebGL renderer (WebGPU opt-in), resolution `min(devicePixelRatio, 2)`.
 - Layers: background, reels, frame, mascot, fx, ui.
-- Reels: masked strips of pooled sprites (about 6 per reel); motion from the deterministic in-house timeline on the Pixi ticker with an injectable clock; blur texture at high speed.
-- Atlases: SVG → PNG at 1× and 2× with `sharp`, MaxRects packing; separate atlases for symbols and mascot/frame. Fonts subsetted and bundled.
+- Reels: masked columns of four pooled cells per reel; motion from the deterministic in-house timeline on the Pixi ticker. No motion blur (the art reads well at reel speed).
+- Atlases: SVG → PNG at 1× and 2× with resvg, a deterministic shelf packer, one atlas for symbols, frame, mascot parts and effects ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md), ADR-0034). Fonts subsetted and bundled.
 - Layout: logical 1920×1080 landscape and 1080×1920 portrait; scaled to the container via `ResizeObserver`.
-- Mascot: in-house bone rig (part hierarchy, data-defined clips, rope meshes for limbs).
-- Reduced motion: shortened spins, no shake, static mascot poses.
-- Audio: one Web Audio context per instance, suspended until first gesture, closed on destroy.
+- Mascot, symbol animation, effects, audio, turbo and autoplay: [PRESENTATION.md](PRESENTATION.md) (ADR-0037 to ADR-0040).
+- Reduced motion: shortened spins, no particles or symbol clips, mascot holds static poses, turbo unavailable.
+- Audio: synthesised with Web Audio (no audio files); one context per instance, created on the first gesture, closed on destroy.
 - Accessibility: HUD is drawn in Pixi and mirrored by a visually hidden DOM control layer in the shadow root for keyboard and screen-reader use.
 
 ## 8. Embedding contract
@@ -164,14 +164,19 @@ createGame(opts: {
   mode?: "demo" | "educational";      // educational allows fault injection (inspector)
   muted?: boolean;
   reducedMotion?: "auto" | boolean;   // auto follows prefers-reduced-motion
+  turbo?: boolean;                    // start in turbo (ignored with reduced motion)
   storageNamespace?: string;          // isolates the IndexedDB database and resume token
   createWorker?: () => Worker;        // custom worker bundle location
 }): Promise<GameHandle>;
 
 interface GameHandle {
   readonly mode; readonly muted; readonly snapshot: ControllerSnapshot;
-  pause(): void; resume(): void; setMuted(muted: boolean): void;
-  spin(): Promise<boolean>;           // same rules as the button: only when idle
+  readonly turbo;
+  pause(): void;                      // also stops autoplay ("paused")
+  resume(): void; setMuted(muted: boolean): void; setTurbo(on: boolean): void;
+  spin(): Promise<boolean>;           // same rules as the button: only when idle, not during autoplay
+  startAutoplay(count: number): Promise<AutoplayStopReason | null>; // 1…50; null if refused
+  stopAutoplay(): void;
   on(event: "ready" | "state" | "round" | "error" | "trace", cb): Unsubscribe;
   destroy(): Promise<void>;
 }
@@ -181,7 +186,8 @@ interface GameHandle {
 - Each instance owns a shadow root (styles cannot leak in or out), a dedicated worker, an IndexedDB database `lucky-garage:<namespace>` and a Pixi application.
 - `trace` replays the last 500 entries to a new subscriber, so an inspector attached after start-up sees the whole history.
 - The worker bundle resolves relative to `import.meta.url`; the app build emits it as a separate ES module.
-- `destroy` tears down in reverse order: controller, transport (rejecting pending requests), worker, keyboard listener, resize observer, Pixi application and textures, host element. Audio (M6) closes here too.
+- `destroy` tears down in reverse order: controller, transport (rejecting pending requests), worker, keyboard listener, resize observer, visibility listener, Pixi application, audio context, atlas textures, host element.
+- A hidden page (`visibilitychange`) stops autoplay; it does not restart by itself.
 - Iframe fallback: the `apps/game` page.
 - `configUrl` from the original proposal is dropped: configuration versions are managed by the service and the studio, not passed by the host page.
 

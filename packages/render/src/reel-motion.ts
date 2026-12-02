@@ -20,6 +20,8 @@ export interface SpinTiming {
 
 export const NORMAL_TIMING: SpinTiming = { baseMs: 900, staggerMs: 180, minSymbols: 18 };
 export const REDUCED_MOTION_TIMING: SpinTiming = { baseMs: 250, staggerMs: 60, minSymbols: 3 };
+/** Turbo: shorter, but like every timing it never depends on the outcome. */
+export const TURBO_TIMING: SpinTiming = { baseMs: 420, staggerMs: 70, minSymbols: 9 };
 
 export const mod = (value: number, length: number): number => ((value % length) + length) % length;
 

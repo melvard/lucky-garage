@@ -446,3 +446,47 @@ Format: each ADR states context, decision, consequences. Status is one of Accept
 **Decision.** `pnpm lint` runs ESLint as `node --max-old-space-size=4096 …`, which works on every OS without shell-specific environment syntax.
 
 **Consequences.** CI runners need about 3 GiB free for lint. If the workspace keeps growing, the alternative is linting per package.
+
+---
+
+## ADR-0037 — In-house bone rig: flat sprites from a pure solver, hose limbs as rope meshes
+
+**Status:** Accepted (2026-12-02, M6)
+
+**Alternatives.** (a) Spine or DragonBones runtime: proven, but a licence (Spine), an editor workflow and a large runtime for one character. (b) A Pixi container hierarchy that mirrors the bones. (c) **A pure data model and solver, rendered as flat sprites.**
+
+**Decision.** (c). Rigs and clips are JSON-shaped data; `solveRig` composes matrices without Pixi; `RigView` sets each sprite's transform from its world matrix and updates `MeshRope` points for limbs. Rubber-hose limbs bow out by a closed-form Bézier that keeps their apparent length. A `ClipPlayer` with a looping base clip and one-shot clips advances only by `advance(dt)`.
+
+**Consequences.** The whole rig is unit-testable (validation, rest pose after every clip, limb end points, frame-rate independence) and deterministic. Draw order is a per-part `z`, not tree order. No inverse kinematics or mesh deformation of parts: enough for the rubber-hose style, not for realistic characters.
+
+---
+
+## ADR-0038 — Pacing presets; turbo is a uniformly shorter pace
+
+**Status:** Accepted (2026-12-02, M6)
+
+**Decision.** All presentation durations come from one of three constant presets (`normal`, `turbo`, `reduced`); reduced motion overrides turbo. No duration is a function of the outcome, the stake or the history.
+
+**Consequences.** "Fast play" cannot become a vehicle for outcome-dependent timing, and the rule is testable by inspection of one table. Turbo keeps the same order of events (reels stop left to right, wins shown after the stop).
+
+---
+
+## ADR-0039 — Synthesised audio with fair-play rules
+
+**Status:** Accepted (2026-12-02, M6)
+
+**Alternatives.** CC0 sound packs (each download needs approval and attribution) or **runtime synthesis**.
+
+**Decision.** Sounds are data (oscillators, seeded noise, envelopes, filters) played with Web Audio; no files. A loss is silent, a returned stake gets a neutral tick, celebrations follow the win tiers, and nothing sounds while reels move except the identical start and stop sounds.
+
+**Consequences.** Zero third-party audio and about 3 KiB of code. The sound is deliberately simple; richer music would need a later, approved CC0 source.
+
+---
+
+## ADR-0040 — Bounded autoplay in the controller
+
+**Status:** Accepted (2026-12-02, M6)
+
+**Decision.** Autoplay lives in `GameController`, not the renderer: 1…50 rounds, each an ordinary round through the same service calls and presentation. It stops after a feature round, on a refused bet, on any error, on a hidden page or `pause()`, and when the player stops it; it never restarts by itself and offers no loss or win limits to configure (there is nothing to optimise for in a fictional-credit demo). Manual spins are refused while it runs.
+
+**Consequences.** Stop conditions are tested across the real service boundary. The UI exposes one fixed run length (10); the API allows 1…50.

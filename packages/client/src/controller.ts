@@ -38,6 +38,24 @@ export interface Presenter {
   presentRoundEnd(round: RoundView): Promise<void>;
 }
 
+/** Upper bound of one autoplay run (product specification: bounded autoplay, max 50). */
+export const MAX_AUTOPLAY = 50;
+
+/**
+ * Why an autoplay run ended. Autoplay stops on its own when a feature was
+ * played, when a bet was rejected (e.g. insufficient funds), on any error,
+ * and when the game is paused (hidden page); it never restarts by itself.
+ */
+export type AutoplayStopReason =
+  "completed" | "player" | "feature" | "rejected" | "error" | "paused";
+
+export interface AutoplayState {
+  readonly total: number;
+  readonly played: number;
+  readonly active: boolean;
+  readonly stopReason: AutoplayStopReason | null;
+}
+
 /** Persists the session resume token between page loads. */
 export interface TokenStore {
   load(): string | null;
@@ -63,6 +81,8 @@ export interface ControllerSnapshot {
   readonly coinValue: number | null;
   readonly round: RoundView | null;
   readonly lastError: { readonly code: ServiceErrorCode; readonly message: string } | null;
+  /** The current or last autoplay run; null if none was started. */
+  readonly autoplay: AutoplayState | null;
 }
 
 /** Errors after which the player can simply try again from IDLE. */
@@ -78,6 +98,9 @@ export interface GameControllerOptions {
   readonly presenter: Presenter;
   readonly tokens?: TokenStore;
   readonly now?: () => number;
+  /** Pause between autoplay rounds (ms). */
+  readonly autoplayDelayMs?: number;
+  readonly sleep?: (ms: number) => Promise<void>;
 }
 
 export class GameController {
@@ -92,6 +115,9 @@ export class GameController {
   private coinValue: number | null = null;
   private round: RoundView | null = null;
   private lastError: ControllerSnapshot["lastError"] = null;
+  private autoplay: AutoplayState | null = null;
+  private readonly autoplayDelayMs: number;
+  private readonly sleep: (ms: number) => Promise<void>;
   private destroyed = false;
 
   constructor(options: GameControllerOptions) {
@@ -99,6 +125,8 @@ export class GameController {
     this.presenter = options.presenter;
     this.tokens = options.tokens ?? memoryTokenStore();
     this.machine = new PresentationMachine(options.now);
+    this.autoplayDelayMs = options.autoplayDelayMs ?? 400;
+    this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.machine.transitions.subscribe(() => {
       this.publish();
     });
@@ -113,6 +141,7 @@ export class GameController {
       coinValue: this.coinValue,
       round: this.round,
       lastError: this.lastError,
+      autoplay: this.autoplay,
     };
   }
 
@@ -150,6 +179,61 @@ export class GameController {
    * otherwise, so repeated clicks or key presses cannot start a second round.
    */
   async spin(): Promise<boolean> {
+    if (this.autoplay?.active === true) return false;
+    return this.playRound();
+  }
+
+  /**
+   * Starts autoplay for `count` rounds (1…MAX_AUTOPLAY) from IDLE. Resolves
+   * with the stop reason when the run ends, or null if it was not started.
+   * Each round is an ordinary round: same service call, same presentation.
+   */
+  async startAutoplay(count: number): Promise<AutoplayStopReason | null> {
+    if (!Number.isInteger(count) || count < 1 || count > MAX_AUTOPLAY) return null;
+    if (this.autoplay?.active === true || !this.machine.can("spin") || this.session === null)
+      return null;
+    this.autoplay = { total: count, played: 0, active: true, stopReason: null };
+    this.publish();
+    // A method, so reads after an `await` are not narrowed by the compiler.
+    const run = (): AutoplayState =>
+      this.autoplay ?? { total: count, played: 0, active: false, stopReason: "error" };
+    for (;;) {
+      const before = run();
+      if (!before.active) break;
+      if (before.played >= before.total) {
+        this.stopAutoplay("completed");
+        break;
+      }
+      this.autoplay = { ...before, played: before.played + 1 };
+      this.publish();
+      const accepted = await this.playRound();
+      if (this.isGone()) break;
+      if (!accepted || this.machine.state !== "IDLE") {
+        this.stopAutoplay("error");
+        break;
+      }
+      if (this.lastError !== null) {
+        this.stopAutoplay("rejected");
+        break;
+      }
+      if (this.round !== null && this.round.feature !== null) {
+        this.stopAutoplay("feature");
+        break;
+      }
+      const after = run();
+      if (after.active && after.played < after.total) await this.sleep(this.autoplayDelayMs);
+    }
+    return run().stopReason;
+  }
+
+  /** Ends autoplay; a round in progress still finishes normally. */
+  stopAutoplay(reason: AutoplayStopReason = "player"): void {
+    if (this.autoplay?.active !== true) return;
+    this.autoplay = { ...this.autoplay, active: false, stopReason: reason };
+    this.publish();
+  }
+
+  private async playRound(): Promise<boolean> {
     if (!this.machine.can("spin") || this.session === null || this.coinValue === null) {
       return false;
     }
@@ -194,6 +278,7 @@ export class GameController {
   }
 
   destroy(): void {
+    this.stopAutoplay("player");
     this.destroyed = true;
     this.snapshots.clear();
     this.machine.transitions.clear();
@@ -331,6 +416,7 @@ export class GameController {
   }
 
   private fail(error: unknown, kind: "recoverable" | "fatal"): void {
+    this.stopAutoplay("error");
     const serviceError =
       error instanceof ServiceError ? error : new ServiceError("INTERNAL", String(error));
     this.lastError = { code: serviceError.code, message: serviceError.message };

@@ -16,7 +16,10 @@ export interface ArtAssets {
   readonly scale: AtlasScale;
   /** Atlas texture for an authored symbol id; undefined for ids without art. */
   symbol(id: string): Texture | undefined;
-  readonly frame: Texture;
+  /** Any atlas frame by id (mascot parts, effects); undefined if absent. */
+  frame(id: string): Texture | undefined;
+  /** Atlas texture of the nine-slice reel frame. */
+  readonly reelFrame: Texture;
   readonly grain: Texture;
   readonly background: Readonly<Record<Orientation, Texture>>;
   destroy(): void;
@@ -72,7 +75,9 @@ export async function loadArt(
     textures.set(id, t);
     return t;
   };
-  const frame = frameTexture("frame", MANIFEST.atlas.frames.frame);
+  const reelFrame = frameTexture("frame", MANIFEST.atlas.frames.frame);
+  const frames: Readonly<Record<string, { x: number; y: number; w: number; h: number }>> =
+    MANIFEST.atlas.frames;
   const grain = new Texture({ source: source(grainImg, 1, true) });
   const background = {
     landscape: new Texture({ source: source(landImg, BACKGROUND_RESOLUTION) }),
@@ -81,8 +86,14 @@ export async function loadArt(
   let destroyed = false;
   return {
     scale,
-    frame,
+    reelFrame,
     grain,
+    frame(id) {
+      const existing = textures.get(id);
+      if (existing) return existing;
+      const f = frames[id];
+      return f === undefined ? undefined : frameTexture(id, f);
+    },
     background,
     symbol(id) {
       const existing = textures.get(`symbol/${id}`);

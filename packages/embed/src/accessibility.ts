@@ -1,5 +1,8 @@
 import type { ControlsState } from "./controls.js";
 
+/** Rounds started by the autoplay button (the API accepts 1…50). */
+export const AUTOPLAY_COUNT = 10;
+
 /**
  * DOM control layer mirrored over the Pixi canvas (ADR-0013 / architecture
  * §7). Real buttons give keyboard and screen-reader access; they are visually
@@ -12,6 +15,9 @@ export interface AccessibilityHandlers {
   readonly onBet: (direction: -1 | 1) => void;
   readonly onRefill: () => void;
   readonly onRetry: () => void;
+  readonly onAutoplay: () => void;
+  readonly onTurbo: () => void;
+  readonly onMute: () => void;
 }
 
 export class AccessibilityLayer {
@@ -19,6 +25,9 @@ export class AccessibilityLayer {
   private readonly spin: HTMLButtonElement;
   private readonly betDown: HTMLButtonElement;
   private readonly betUp: HTMLButtonElement;
+  private readonly autoplay: HTMLButtonElement;
+  private readonly turbo: HTMLButtonElement;
+  private readonly mute: HTMLButtonElement;
   private readonly status: HTMLElement;
   private readonly live: HTMLElement;
   private readonly notice: HTMLElement;
@@ -41,7 +50,14 @@ export class AccessibilityLayer {
     this.spin = el("button", "sr-focusable", "Spin");
     this.betDown = el("button", "sr-focusable", "Decrease bet");
     this.betUp = el("button", "sr-focusable", "Increase bet");
-    for (const b of [this.spin, this.betDown, this.betUp]) b.type = "button";
+    this.autoplay = el("button", "sr-focusable", "Autoplay");
+    this.turbo = el("button", "sr-focusable", "Turbo");
+    this.mute = el("button", "sr-focusable", "Mute sound");
+    for (const b of [this.spin, this.betDown, this.betUp, this.autoplay, this.turbo, this.mute])
+      b.type = "button";
+    this.autoplay.addEventListener("click", handlers.onAutoplay);
+    this.turbo.addEventListener("click", handlers.onTurbo);
+    this.mute.addEventListener("click", handlers.onMute);
     this.spin.addEventListener("click", handlers.onSpin);
     this.betDown.addEventListener("click", () => {
       handlers.onBet(-1);
@@ -49,7 +65,7 @@ export class AccessibilityLayer {
     this.betUp.addEventListener("click", () => {
       handlers.onBet(1);
     });
-    toolbar.append(this.spin, this.betDown, this.betUp);
+    toolbar.append(this.spin, this.betDown, this.betUp, this.autoplay, this.turbo, this.mute);
 
     this.status = el("p", "sr-only");
     this.status.setAttribute("aria-live", "off");
@@ -75,6 +91,13 @@ export class AccessibilityLayer {
     this.betDown.disabled = !state.betDown;
     this.betUp.disabled = !state.betUp;
     this.spin.setAttribute("aria-label", `Spin, bet ${state.bet} credits`);
+    this.autoplay.disabled = !state.autoplay.enabled;
+    this.autoplay.textContent = state.autoplay.running
+      ? `Stop autoplay (${state.autoplay.remaining} left)`
+      : `Start autoplay, ${AUTOPLAY_COUNT} spins`;
+    this.turbo.disabled = !state.turbo.enabled;
+    this.turbo.setAttribute("aria-pressed", String(state.turbo.on));
+    this.mute.setAttribute("aria-pressed", String(state.muted));
     this.status.textContent = `${state.status}. Balance ${state.balance} credits. Bet ${state.bet} credits.`;
     this.refill.hidden = !state.refill;
     this.retry.hidden = !state.retry;

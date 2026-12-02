@@ -30,8 +30,45 @@ import {
 export const SYMBOL_W = 256;
 export const SYMBOL_H = 224;
 
+/** Eye ellipses [cx, cy, rx, ry] in symbol space, for blinking lids in the renderer. */
+export type Eye = readonly [number, number, number, number];
+
+const EYES = {
+  car: [
+    [132, 88, 13, 14],
+    [162, 88, 13, 14],
+  ],
+  toolbox: [
+    [98, 132, 16, 19],
+    [158, 132, 16, 19],
+  ],
+  piston: [
+    [104, 98, 14, 17],
+    [152, 98, 14, 17],
+  ],
+  gear: [
+    [104, 96, 15, 18],
+    [152, 96, 15, 18],
+  ],
+  wild: [
+    [88, 88, 12, 15],
+    [168, 88, 12, 15],
+  ],
+  scatter: [
+    [102, 82, 10, 13],
+    [130, 82, 10, 13],
+  ],
+} as const satisfies Record<string, readonly Eye[]>;
+
+const eyes = (id: keyof typeof EYES, look: readonly [number, number]): string =>
+  EYES[id].map(([cx, cy, rx, ry]) => pieEye(cx, cy, rx, ry, look)).join("");
+
 export interface SymbolArt {
   readonly id: string;
+  /** Eyes that blink (living symbols only). */
+  readonly eyes?: readonly Eye[];
+  /** Lid colour: the skin around the eyes. */
+  readonly lid?: string;
   /** Turbulence seed, so every symbol's wobble is different but fixed. */
   readonly seed: number;
   readonly draw: (p: string) => string;
@@ -52,8 +89,7 @@ const car = (): string =>
     }),
     // windscreen = eyes
     path("M104 100 Q112 74 138 72 L168 72 Q188 74 194 100 Z", { fill: C.white, width: 5 }),
-    pieEye(132, 88, 13, 14, [0.25, 0.2]),
-    pieEye(162, 88, 13, 14, [0.25, 0.2]),
+    eyes("car", [0.25, 0.2]),
     // grille grin
     grin(52, 96, 128, 10),
     // headlamp
@@ -80,8 +116,7 @@ const toolbox = (): string =>
       extra: 'opacity="0.45"',
     }),
     rect(112, 90, 32, 18, 4, { fill: C.mustard, width: 5 }),
-    pieEye(98, 132, 16, 19, [0.2, 0.15]),
-    pieEye(158, 132, 16, 19, [0.2, 0.15]),
+    eyes("toolbox", [0.2, 0.15]),
     grin(96, 160, 162, 9),
     shine("M44 74 L120 74", 5),
     shine("M40 112 L40 168", 5),
@@ -104,8 +139,7 @@ const piston = (): string =>
       stroke: null,
       extra: 'opacity="0.6"',
     }),
-    pieEye(104, 98, 14, 17, [0.2, 0.25]),
-    pieEye(152, 98, 14, 17, [0.2, 0.25]),
+    eyes("piston", [0.2, 0.25]),
     path("M108 126 Q128 140 148 126", { width: 6 }),
     shine("M72 46 Q74 34 110 32", 5),
     shine("M70 84 L70 132", 5),
@@ -121,8 +155,7 @@ const gear = (): string =>
       { fill: C.blueDark, stroke: null, extra: 'opacity="0.55"' },
     ),
     circle(128, 108, 72, { width: 6 }),
-    pieEye(104, 96, 15, 18, [0.15, 0.2]),
-    pieEye(152, 96, 15, 18, [0.15, 0.2]),
+    eyes("gear", [0.15, 0.2]),
     grin(100, 156, 128, 9),
     shine("M74 90 Q82 56 116 46", 6),
   ].join("");
@@ -239,10 +272,11 @@ const wild = (p: string): string =>
     ),
     rect(70, 24, 36, 26, 4, { fill: C.steel }),
     rect(150, 24, 36, 26, 4, { fill: C.steel }),
-    ellipse(88, 88, 12, 15, { fill: C.white, width: 5 }),
-    ellipse(168, 88, 12, 15, { fill: C.white, width: 5 }),
-    ellipse(91, 92, 7, 10, { fill: C.ink, stroke: null }),
-    ellipse(171, 92, 7, 10, { fill: C.ink, stroke: null }),
+    ...EYES.wild.map(
+      ([cx, cy, rx, ry]) =>
+        ellipse(cx, cy, rx, ry, { fill: C.white, width: 5 }) +
+        ellipse(cx + 3, cy + 4, 7, 10, { fill: C.ink, stroke: null }),
+    ),
     path("M112 150 Q128 160 144 150", { stroke: C.white, width: 5 }),
     shine("M80 60 L80 110", 6),
     // sparks
@@ -262,10 +296,11 @@ const scatter = (): string =>
     path("M96 28 L136 28", { width: 4 }),
     // dial window = face
     rect(82, 60, 68, 62, 12, { fill: C.paper, width: 6 }),
-    ellipse(102, 82, 10, 13, { fill: C.white, width: 4 }),
-    ellipse(130, 82, 10, 13, { fill: C.white, width: 4 }),
-    ellipse(104, 86, 5, 8, { fill: C.ink, stroke: null }),
-    ellipse(132, 86, 5, 8, { fill: C.ink, stroke: null }),
+    ...EYES.scatter.map(
+      ([cx, cy, rx, ry]) =>
+        ellipse(cx, cy, rx, ry, { fill: C.white, width: 4 }) +
+        ellipse(cx + 2, cy + 4, 5, 8, { fill: C.ink, stroke: null }),
+    ),
     path("M102 106 Q116 116 130 106", { width: 5 }),
     // hose + nozzle
     path("M162 70 Q206 70 204 120 Q202 150 186 150", { stroke: C.rubber, width: 12 }),
@@ -286,17 +321,17 @@ const scatter = (): string =>
   ].join("");
 
 export const SYMBOLS: readonly SymbolArt[] = [
-  { id: "car", seed: 11, draw: car },
-  { id: "toolbox", seed: 12, draw: toolbox },
-  { id: "piston", seed: 13, draw: piston },
-  { id: "gear", seed: 14, draw: gear },
+  { id: "car", seed: 11, draw: car, eyes: EYES.car, lid: C.red },
+  { id: "toolbox", seed: 12, draw: toolbox, eyes: EYES.toolbox, lid: C.red },
+  { id: "piston", seed: 13, draw: piston, eyes: EYES.piston, lid: C.purple },
+  { id: "gear", seed: 14, draw: gear, eyes: EYES.gear, lid: C.blue },
   { id: "plug", seed: 15, draw: plug },
   { id: "oilcan", seed: 16, draw: oilcan },
   { id: "wrench", seed: 17, draw: wrench },
   { id: "tyre", seed: 18, draw: tyre },
   { id: "nut", seed: 19, draw: nut },
-  { id: "wild", seed: 20, draw: wild },
-  { id: "scatter", seed: 21, draw: scatter },
+  { id: "wild", seed: 20, draw: wild, eyes: EYES.wild, lid: C.red },
+  { id: "scatter", seed: 21, draw: scatter, eyes: EYES.scatter, lid: C.paper },
 ];
 
 /** Full SVG for one symbol at `scale` (1 = 256×224). */

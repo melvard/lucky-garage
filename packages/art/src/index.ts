@@ -40,6 +40,16 @@ export const ASSET_URLS = {
   background: Record<"landscape" | "portrait", string>;
 };
 
+/**
+ * Rive runtime files (ADR-0059), bundled like the images above. `sparky` is
+ * the mascot: rig, animations and the `sparky` state machine, with the
+ * owner-provided part images embedded. Exported from the Rive editor; the
+ * parts it was built from are in `rive/sparky/` (see ATTRIBUTION.md).
+ */
+export const RIVE_URLS = {
+  sparky: new URL("../rive/sparky.riv", import.meta.url).href,
+} as const;
+
 /** Atlas frame of a symbol, or undefined for ids without authored art (e.g. studio drafts). */
 export function symbolFrame(symbolId: string): AtlasFrame | undefined {
   const frames: Readonly<Record<string, AtlasFrame>> = MANIFEST.atlas.frames;

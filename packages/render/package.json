@@ -12,6 +12,7 @@
     "@lucky-garage/art": "workspace:*",
     "@lucky-garage/client": "workspace:*",
     "@lucky-garage/domain": "workspace:*",
+    "@rive-app/canvas": "2.55.1",
     "pixi.js": "^8.23.0"
   },
   "devDependencies": {

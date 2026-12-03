@@ -35,7 +35,7 @@ Any static host works the same way. `file://` does not (ADR-0009): module worker
 
 Source: `tooling/service-worker/sw.ts`. The Vite plugin `offlinePlugin` (`tooling/offline.mjs`) runs after each build's bundle is complete, strips the worker's types with Node's built-in `stripTypeScriptTypes`, and prepends the precache configuration. No service-worker library is used (ADR-0055).
 
-- **Precache:** every output file except source maps, `sw.js` and the manifest. Game build: 22 files, about 2.5 MB.
+- **Precache:** every output file except source maps, `sw.js` and the manifest. Game build: 24 files, about 6.7 MB, of which the Rive runtime and Sparky are 4.3 MB (ADR-0059).
 - **Install:** fetches all of them with `cache: "reload"` (bypassing the HTTP cache) into the cache `<prefix>-<version>`. If any file fails, installation fails and the previous version stays in charge.
 - **Fetch:** GET requests for a precached URL are answered from the cache. The query string is ignored (`index.html?mode=…`) and a navigation to a directory means its `index.html`. All other requests go to the network untouched.
 - **Activate:** deletes the caches with the same prefix and another version, then takes control of open pages (`clients.claim()`; this matters only on the first install).

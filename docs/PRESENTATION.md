@@ -1,6 +1,6 @@
 # Presentation: animation, effects, audio, turbo, autoplay
 
-M6 turns the vertical slice into a presented game. Everything here sits in `packages/render` (and autoplay in `packages/client`); none of it can change an outcome, and none of its timing depends on one. Decisions: ADR-0037 (rig), ADR-0038 (pacing and turbo), ADR-0039 (audio), ADR-0040 (autoplay).
+M6 turns the vertical slice into a presented game. Everything here sits in `packages/render` (and autoplay in `packages/client`); none of it can change an outcome, and none of its timing depends on one. Decisions: ADR-0037 (rig), ADR-0038 (pacing and turbo), ADR-0039 (audio), ADR-0040 (autoplay), ADR-0059 (Sparky in Rive).
 
 ## 1. Fair-presentation rules
 
@@ -8,7 +8,7 @@ M6 turns the vertical slice into a presented game. Everything here sits in `pack
 | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | Reels travel the real strip and stop exactly on the service's stops                                              | `reel-motion.ts` (ADR-0031), tests                                             |
 | Every duration is a constant of the pace (normal, turbo, reduced), never of the outcome                          | `pacing.ts`; `presentation-fx.test.ts`                                         |
-| No anticipation: no slowdown, sound, mascot clip or effect while reels are moving that depends on what is coming | `GameView.presentSpin` plays the same spin clip and sounds for every spin      |
+| No anticipation: no slowdown, sound, mascot clip or effect while reels are moving that depends on what is coming | `GameView.presentSpin` sets the same spin base and sounds for every spin       |
 | Loss: no sound, no mascot reaction, no particles                                                                 | `soundForOutcome("none") === null`; mascot reaction table in `presentRoundEnd` |
 | Win ≤ stake ("returned"): neutral nod and tick, no celebration                                                   | `winPresentation`, `SOUNDS.returned`, clip `nod`                               |
 | Win and big win (≥ 10× stake) celebrate after the reels have stopped                                             | `presentRoundEnd`                                                              |
@@ -24,7 +24,30 @@ M6 turns the vertical slice into a presented game. Everything here sits in `pack
 - **Player** (`player.ts`): a looping base clip (idle, or the spin loop) plus one-shot clips on top; time advances only through `advance(dt)`, so it is frame-rate independent and reproducible. With reduced motion it holds each clip's `poster` pose (one-shots at most 600 ms) instead of animating.
 - **Pixi binding** (`pixi-rig.ts`): flat sprites under one container, each sprite's transform set from its world matrix; limbs are `MeshRope`s whose points are updated in place, with round ink caps. Textures belong to the atlas; `destroy()` removes only display objects.
 
-### Sprocket, the mascot (`rig/mascot.ts`)
+### Sparky, the mascot (`mascot/`, ADR-0059)
+
+Sparky, a spark plug with a bandana, is rigged and animated in Rive (`packages/art/rive/sparky.riv`) and played by the Rive web runtime. The rig: 19 bones; head and body are meshes weighted to the spine and head bones, with the face weighted jointly so it bends with the head; rubber-hose arms and legs are vector strokes bound to three-bone chains; cap, gloves, shoes and the bandana knot follow their bones with overlap.
+
+The game drives the `sparky` state machine only through the `Sparky` view model (`mascot/sparky.ts`):
+
+| Layer   | States                                                        | Inputs                                                                                         |
+| ------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Base    | `idle` (4 s loop, offset parts) ↔ `spin` (1 s loop) → `still` | `spinning`; `reducedMotion` → still                                                            |
+| Blink   | `blink` (irregular, 3.3 s)                                    | none                                                                                           |
+| Actions | `rest` → one-shot → `rest`                                    | triggers `win`, `bigWin`, `featureIntro`, `featureOutro`, `nod`, ignored while `reducedMotion` |
+
+| Game call                   | Input                           | Sparky                                        |
+| --------------------------- | ------------------------------- | --------------------------------------------- |
+| spin starts / reels stopped | `spinning` true / false         | cranking grin, the same for every spin / idle |
+| win ≤ stake                 | `nod`                           | small nod                                     |
+| win > stake                 | `win`                           | jump with squash and follow-through, laugh    |
+| win ≥ 10× stake             | `bigWin`                        | two jumps, open hands, laugh                  |
+| free spins start / end      | `featureIntro` / `featureOutro` | points up ("idea") / thumbs-up and a hop      |
+| reduced motion              | `reducedMotion`                 | still pose, no reactions                      |
+
+Transitions blend over 150–250 ms. There is no input for a loss, a near miss or anticipation. On Rive's free plan the runtime shows a Rive splash card for about 5 s after loading. If Rive cannot load (no OffscreenCanvas, missing WASM, a file that lacks the inputs), Sprocket is shown instead; `?mascot=rig` chooses him.
+
+### Sprocket, the fallback mascot (`rig/mascot.ts`)
 
 An original rubber-hose mechanic: 19 parts (head, eyes, lids, two mouths, torso, gloves, boots and pivots), four hose limbs. Clips:
 
@@ -37,7 +60,7 @@ An original rubber-hose mechanic: 19 parts (head, eyes, lids, two mouths, torso,
 | `bigWin`                        | win ≥ 10× stake        | two hops, waving                                     |
 | `featureIntro` / `featureOutro` | free spins start / end | dance; wave                                          |
 
-Placement: landscape in the left gutter, standing on the HUD line; portrait in the HUD's bottom-left corner at 0.62 scale.
+Placement: landscape in the left gutter, standing on the HUD line; portrait in the HUD's left column, below the balance (BET sits under WIN in the right column to make room), at 0.62 scale. Sparky's `SPARKY.scale` (artboard → rig units) is 0.38, so he stands a little taller than Sprocket did.
 
 ## 3. Symbols and effects
 

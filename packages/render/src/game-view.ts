@@ -50,10 +50,10 @@ import {
   visibleSymbols,
 } from "./reel-motion.js";
 import { sampleClip } from "./rig/clip.js";
-import { MASCOT_CLIPS, MASCOT_RIG } from "./rig/mascot.js";
-import type { MascotClip } from "./rig/mascot.js";
-import { RigView } from "./rig/pixi-rig.js";
-import { ClipPlayer } from "./rig/player.js";
+import { RigMascot } from "./mascot/rig-mascot.js";
+import { RiveMascot } from "./mascot/rive-mascot.js";
+import { placeMascot } from "./mascot/types.js";
+import type { MascotAction, MascotBase, MascotChoice, MascotView } from "./mascot/types.js";
 import type { ClipDef } from "./rig/types.js";
 import { SYMBOL_CLIPS, isBlinking, symbolClipFor } from "./symbol-clips.js";
 import { Timeline, ease } from "./timeline.js";
@@ -70,6 +70,8 @@ export interface GameViewOptions {
   readonly container: HTMLElement;
   readonly reducedMotion: boolean;
   readonly muted?: boolean;
+  /** `rive` (default): Sparky, falling back to the rig mascot if Rive cannot load; `rig`: Sprocket (ADR-0059). */
+  readonly mascot?: MascotChoice;
   readonly onSpin: () => void;
   readonly onBet: (direction: -1 | 1) => void;
   readonly onAutoplay?: () => void;
@@ -133,7 +135,6 @@ interface Scene {
   readonly reelBlurs: BlurFilterPass[];
   readonly lines: Graphics;
   readonly fx: Container;
-  readonly mascot: RigView | null;
   readonly banner: Container;
   readonly bannerTitle: Text;
   readonly bannerText: Text;
@@ -174,7 +175,9 @@ export class GameView implements Presenter {
   private spinning = false;
   /** Animation clock (ms), advanced with the timeline. */
   private animTime = 0;
-  private readonly mascotPlayer: ClipPlayer;
+  /** The rig mascot until (and unless) Sparky's Rive file has loaded. */
+  private mascot: MascotView;
+  private mascotBase: MascotBase = "idle";
   private symbolAnims: SymbolAnimation[] = [];
   private particles: LiveParticle[] = [];
   private readonly audio: AudioEngine;
@@ -184,9 +187,7 @@ export class GameView implements Presenter {
     private readonly options: GameViewOptions,
   ) {
     this.layout = computeLayout(options.container.clientWidth, options.container.clientHeight);
-    this.mascotPlayer = new ClipPlayer(new Map(MASCOT_CLIPS.map((c) => [c.id, c])), "idle", {
-      reducedMotion: options.reducedMotion,
-    });
+    this.mascot = new RigMascot(options.reducedMotion);
     this.audio = new AudioEngine(options.muted ?? false);
     app.ticker.add((ticker) => {
       this.tick(ticker.deltaMS);
@@ -249,13 +250,23 @@ export class GameView implements Presenter {
   async loadAssets(): Promise<void> {
     if (this.art !== null) return;
     const scale = chooseAtlasScale(this.app.renderer.resolution * this.layout.scale);
+    // Sparky loads alongside, but the game does not wait for him: the
+    // mascot's slot stays empty until Rive is ready, or shows the rig
+    // mascot if Rive cannot load (no flash of one mascot replacing the other).
+    const sparky = this.loadSparky();
     const [art] = await Promise.all([loadArt(scale), ensureFonts()]);
     if (this.destroyed) {
       art.destroy();
+      void sparky.then((mascot) => mascot?.destroy());
       return;
     }
     this.art = art;
     if (this.config !== null) this.setConfig(this.config);
+    void sparky.then((mascot) => {
+      if (this.destroyed) mascot?.destroy();
+      else if (mascot !== null) this.replaceMascot(mascot);
+      else if (this.mascot instanceof RigMascot) this.mascot.attachArt((id) => art.frame(id));
+    });
   }
 
   async presentSpin(spin: SpinRecord, round: RoundView): Promise<void> {
@@ -265,7 +276,7 @@ export class GameView implements Presenter {
     this.clearWinDisplay();
     this.setMode(spin.mode);
     this.spinning = true;
-    this.mascotPlayer.setBase("spin");
+    this.setMascotBase("spin");
     this.sound("spinStart");
     const strips = config.reelSets[spin.mode];
     await Promise.all(
@@ -295,7 +306,7 @@ export class GameView implements Presenter {
     });
     this.drawAllReels();
     this.spinning = false;
-    this.mascotPlayer.setBase("idle");
+    this.setMascotBase("idle");
 
     const hasWin = spin.lineWins.length > 0 || spin.scatter.count >= 3;
     if (spin.winCoins > 0) this.winText = `Spin win ${credits(spin.win, config)}`;
@@ -321,7 +332,7 @@ export class GameView implements Presenter {
       `${resumed ? "Resuming free spins" : "Free spins"}: ${awarded} spins, all wins times ${multiplier}.`,
     );
     this.sound("featureIntro");
-    void this.mascotPlayer.play("featureIntro");
+    this.mascot.play("featureIntro");
     this.bannerBurst(seedFrom(`${round.id}:intro`));
     await this.showBanner(
       resumed ? "FREE SPINS RESUMED" : "FREE SPINS",
@@ -336,7 +347,7 @@ export class GameView implements Presenter {
     const text = (amount: Minor) => `Feature win ${credits(amount, config)}`;
     this.options.onAnnounce?.(`Free spins complete. ${text(featureWin)} credits.`);
     this.sound("featureOutro");
-    void this.mascotPlayer.play("featureOutro");
+    this.mascot.play("featureOutro");
     // Counts up to the exact amount; the last frame always shows the total.
     const countUp = (t: number) => {
       if (this.scene === null) return;
@@ -355,14 +366,14 @@ export class GameView implements Presenter {
     this.options.onAnnounce?.(describeRoundEnd(round, config));
     const sound = soundForOutcome(kind);
     if (sound !== null) this.sound(sound);
-    const reaction: Record<typeof kind, MascotClip | null> = {
+    const reaction: Record<typeof kind, MascotAction | null> = {
       none: null,
       returned: "nod",
       win: "win",
       big: "bigWin",
     };
     const clip = reaction[kind];
-    if (clip !== null) void this.mascotPlayer.play(clip);
+    if (clip !== null) this.mascot.play(clip);
     const scene = this.scene;
     const pace = this.pace;
     if (kind === "big" && pace.motion) this.coinShower(seedFrom(round.id));
@@ -402,17 +413,19 @@ export class GameView implements Presenter {
 
   pause(): void {
     this.app.ticker.stop();
+    this.mascot.pause();
   }
 
   resume(): void {
     this.app.ticker.start();
+    this.mascot.resume();
   }
 
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
     this.timeline.cancelAll();
-    this.mascotPlayer.stop();
+    this.mascot.destroy();
     this.audio.destroy();
     this.destroyScene();
     this.particles = [];
@@ -430,10 +443,9 @@ export class GameView implements Presenter {
     this.timeline.advance(dt);
     if (!(dt > 0)) return;
     this.animTime += dt;
-    this.mascotPlayer.advance(dt);
+    this.mascot.advance(dt);
     const scene = this.scene;
     if (scene === null) return;
-    scene.mascot?.update(this.mascotPlayer.pose());
     this.updateSymbolAnimations();
     this.updateBlinks(scene);
     this.updateParticles(dt);
@@ -587,7 +599,8 @@ export class GameView implements Presenter {
   private destroyScene(): void {
     const scene = this.scene;
     if (scene === null) return;
-    scene.mascot?.destroy();
+    // The mascot outlives scenes (it is rebuilt on resize); only detach it.
+    this.mascot.root.removeFromParent();
     scene.root.destroy({ children: true });
     // Filters are not owned by their containers.
     for (const blur of scene.reelBlurs) blur.destroy();
@@ -711,7 +724,7 @@ export class GameView implements Presenter {
       frame.over,
       lines,
       hud.container,
-      ...(mascot ? [mascot.root] : []),
+      ...(mascot ? [mascot] : []),
       mute.root,
       fx,
       banner,
@@ -725,7 +738,6 @@ export class GameView implements Presenter {
       reelBlurs,
       lines,
       fx,
-      mascot,
       banner,
       bannerTitle,
       bannerText,
@@ -765,16 +777,40 @@ export class GameView implements Presenter {
     return background;
   }
 
-  private buildMascot(): RigView | null {
-    const art = this.art;
-    const hose = art?.frame("rope/hose");
-    if (art === null || hose === undefined) return null;
-    const view = new RigView(MASCOT_RIG, (id) => art.frame(id), hose);
-    const { x, y, scale } = this.layout.mascot;
-    view.root.position.set(x, y);
-    view.root.scale.set(scale);
-    view.update(this.mascotPlayer.pose());
-    return view;
+  /** Sparky in Rive, or null (rig mascot) when chosen or when Rive cannot load. */
+  private async loadSparky(): Promise<RiveMascot | null> {
+    if (this.options.mascot === "rig") return null;
+    try {
+      return await RiveMascot.load({ reducedMotion: this.options.reducedMotion });
+    } catch (error) {
+      console.warn("Sparky (Rive) is unavailable; showing the rig mascot.", error);
+      return null;
+    }
+  }
+
+  private replaceMascot(next: MascotView): void {
+    const previous = this.mascot;
+    this.mascot = next;
+    next.setBase(this.mascotBase);
+    // Take the previous mascot's place in the current scene, if one is shown.
+    const parent = previous.root.parent;
+    if (parent !== null) {
+      parent.addChildAt(next.root, parent.getChildIndex(previous.root));
+      placeMascot(next, this.layout.mascot);
+    }
+    previous.destroy();
+  }
+
+  private setMascotBase(base: MascotBase): void {
+    this.mascotBase = base;
+    this.mascot.setBase(base);
+  }
+
+  /** The mascot's display object, placed for this layout; none before the art has loaded. */
+  private buildMascot(): Container | null {
+    if (this.art === null) return null;
+    placeMascot(this.mascot, this.layout.mascot);
+    return this.mascot.root;
   }
 
   /**
@@ -865,13 +901,14 @@ export class GameView implements Presenter {
       auto.root.position.set(area.x + 1185, area.y + 50);
       spin.root.position.set(area.x + 1345, area.y + 25);
     } else {
+      // The left column below the balance is the mascot's (layout.mascot).
       balance = field("BALANCE", area.x + 50, area.y + 50);
       win = field("WIN", area.x + 560, area.y + 50);
-      bet = field("BET", area.x + 50, area.y + 210);
-      betDown.root.position.set(area.x + 270, area.y + 200);
-      betUp.root.position.set(area.x + 420, area.y + 200);
       feature = text("", 34, 0x8e44ad, "700");
-      feature.position.set(area.x + 560, area.y + 240);
+      feature.position.set(area.x + 560, area.y + 150);
+      bet = field("BET", area.x + 470, area.y + 210);
+      betDown.root.position.set(area.x + 690, area.y + 200);
+      betUp.root.position.set(area.x + 840, area.y + 200);
       spin.root.position.set(area.x + (area.width - 360) / 2, area.y + 400);
       turbo.root.position.set(area.x + area.width - 270, area.y + 372);
       auto.root.position.set(area.x + area.width - 270, area.y + 508);

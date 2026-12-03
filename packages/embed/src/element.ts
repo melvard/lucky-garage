@@ -2,7 +2,7 @@ import { createGame } from "./create-game.js";
 import type { GameHandle, GameMode } from "./create-game.js";
 
 /**
- * `<lucky-garage-game mode="demo" muted storage-namespace="…">`: mounts on
+ * `<lucky-garage-game mode="demo" muted mascot="rig" storage-namespace="…">`: mounts on
  * connect (dispatching `ready` with the handle, or `game-error`) and
  * destroys on disconnect. Repeated connect/disconnect cycles create and tear
  * down a complete instance each time.
@@ -42,6 +42,7 @@ function createElementClass(): CustomElementConstructor {
         container: this,
         mode,
         muted: this.hasAttribute("muted"),
+        mascot: this.getAttribute("mascot") === "rig" ? "rig" : "rive",
         ...(namespace === null ? {} : { storageNamespace: namespace }),
         ...(reduced === null
           ? {}

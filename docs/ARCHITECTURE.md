@@ -153,7 +153,7 @@ Spin input is accepted only in `IDLE`. Animation reads the authoritative result 
 - Reels: masked columns of four pooled cells per reel; motion from the deterministic in-house timeline on the Pixi ticker. No motion blur (the art reads well at reel speed).
 - Atlases: SVG → PNG at 1× and 2× with resvg, a deterministic shelf packer, one atlas for symbols, frame, mascot parts and effects ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md), ADR-0034). Fonts subsetted and bundled.
 - Layout: logical 1920×1080 landscape and 1080×1920 portrait; scaled to the container via `ResizeObserver`.
-- Mascot, symbol animation, effects, audio, turbo and autoplay: [PRESENTATION.md](PRESENTATION.md) (ADR-0037 to ADR-0040).
+- Mascot, symbol animation, effects, audio, turbo and autoplay: [PRESENTATION.md](PRESENTATION.md) (ADR-0037 to ADR-0040; Sparky in Rive with the rig as fallback, ADR-0059).
 - Reduced motion: shortened spins, no particles or symbol clips, mascot holds static poses, turbo unavailable.
 - Audio: synthesised with Web Audio (no audio files); one context per instance, created on the first gesture, closed on destroy.
 - Accessibility: HUD is drawn in Pixi and mirrored by a visually hidden DOM control layer in the shadow root for keyboard and screen-reader use.

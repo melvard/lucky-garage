@@ -68,7 +68,7 @@ export function computeLayout(viewWidth: number, viewHeight: number): Layout {
       banner: { x: reels.x, y: reels.y + reels.height / 2 - 120, width: reels.width, height: 240 },
       hud: { x: 160, y: 880, width: logical.width - 320, height: 180 },
       // In the left gutter beside the reels, standing on the HUD line.
-      mascot: { x: 165, y: 868, scale: 1 },
+      mascot: { x: 178, y: 868, scale: 1 },
     };
   }
   const cell = { width: 200, height: 200 };
@@ -85,7 +85,7 @@ export function computeLayout(viewWidth: number, viewHeight: number): Layout {
     cell,
     banner: { x: reels.x, y: reels.y + reels.height / 2 - 120, width: reels.width, height: 240 },
     hud: { x: 40, y: 1180, width: logical.width - 80, height: 640 },
-    // Bottom-left corner of the HUD panel, left of the spin button.
+    // HUD's left column, below the balance and left of the spin button.
     mascot: { x: 190, y: 1800, scale: 0.62 },
   };
 }

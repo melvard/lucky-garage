@@ -14,6 +14,7 @@ import type {
 import { PROTOCOL_VERSION } from "@lucky-garage/domain";
 import type { RequestType, RoundView } from "@lucky-garage/domain";
 import { GameView } from "@lucky-garage/render";
+import type { MascotChoice } from "@lucky-garage/render";
 import { AUTOPLAY_COUNT, AccessibilityLayer, STYLES } from "./accessibility.js";
 import { AUTOPLAY_STOP_TEXT, controlsState, stepCoinValue } from "./controls.js";
 
@@ -32,6 +33,8 @@ export interface CreateGameOptions {
   readonly mode?: GameMode;
   readonly muted?: boolean;
   readonly reducedMotion?: "auto" | boolean;
+  /** `rive` (default): Sparky, with the rig mascot as fallback; `rig`: Sprocket (ADR-0059). */
+  readonly mascot?: MascotChoice;
   /** Start in turbo (shorter, outcome-independent timings). Ignored with reduced motion. */
   readonly turbo?: boolean;
   /** Isolates the IndexedDB database and resume token per embedded instance. */
@@ -213,6 +216,7 @@ export async function createGame(options: CreateGameOptions): Promise<GameHandle
       container: stage,
       reducedMotion,
       muted: options.muted ?? false,
+      mascot: options.mascot ?? "rive",
       onSpin,
       onBet,
       onAutoplay,

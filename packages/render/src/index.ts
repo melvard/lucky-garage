@@ -4,6 +4,7 @@
  * never imports `math` or `service` and never decides an outcome.
  */
 export { GameView } from "./game-view.js";
+export type { MascotChoice } from "./mascot/types.js";
 export type { GameViewOptions } from "./game-view.js";
 export { LOGICAL, cellCentre, computeLayout, orientationFor, toLogical } from "./layout.js";
 export type { Layout, Orientation, Rect } from "./layout.js";

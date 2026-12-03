@@ -45,6 +45,12 @@ Sparky, the spark-plug mascot that replaces Sprocket, was designed by the projec
 | reference.jpg | 493 280 | `8b658aa3ac6bb4fb95e3096990d9a1416b3c343020da8b70add6ad76cb166207` |
 | shoes-fx.jpg  | 113 121 | `50945c608f213988a3eae8f3c0c3b0e13136b268b29d8a8338f1450f2902fe3f` |
 
+## Rive web runtime (bundled)
+
+Sparky is played by [`@rive-app/canvas`](https://github.com/rive-app/rive-wasm) 2.55.1 (MIT, © Rive), pinned exactly because its JavaScript and its `rive.wasm` must match. Both ship with the game as local, hashed files; the runtime's default CDN locations (unpkg for the WASM, jsdelivr for its fallback) are switched off in [`packages/render/src/mascot/rive-mascot.ts`](packages/render/src/mascot/rive-mascot.ts). It was installed from npm on 2026-12-03 with the owner's approval of the Sparky plan.
+
+Files exported from the Rive editor on the free plan show a short Rive splash screen before the animation starts. `packages/art/rive/sparky.riv` is such a file.
+
 ## Build-time tools (not bundled)
 
 - [`@resvg/resvg-js`](https://github.com/thx/resvg-js) 2.6.2 (MPL-2.0) rasterises the SVG sources during `pnpm art:build`. None of its code ships in the game.

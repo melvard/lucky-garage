@@ -8,6 +8,7 @@ import type { GameHandle, LuckyGarageGameElement, TraceEntry } from "@lucky-gara
  * - `inspector` opens the bare inspector log;
  * - `motion=reduced|full` overrides the system reduced-motion preference;
  * - `muted` starts muted;
+ * - `mascot=rig` shows Sprocket on the in-house rig instead of Sparky (Rive);
  * - `ns=<name>` isolates storage (IndexedDB database and resume token);
  * - `sw=off` skips the page's own offline cache (a host page that
  *   precaches the game itself passes it to its iframe).
@@ -27,6 +28,7 @@ if (motion === "reduced" || motion === "full") {
   element.setAttribute("reduced-motion", String(motion === "reduced"));
 }
 if (params.has("muted")) element.setAttribute("muted", "");
+if (params.get("mascot") === "rig") element.setAttribute("mascot", "rig");
 const namespace = params.get("ns");
 if (namespace !== null && /^[\w-]{1,40}$/.test(namespace))
   element.setAttribute("storage-namespace", namespace);

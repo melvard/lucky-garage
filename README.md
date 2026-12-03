@@ -3,7 +3,7 @@
 A self-contained, offline-capable slot game engineering platform built as a software engineering portfolio project. It uses **fictional credits only**: there is no real money, payment, deposit, withdrawal or external casino service.
 
 <p align="center">
-  <img src="docs/images/spin.gif" alt="A round of Lucky Garage: the reels spin with motion blur and stop sharp, winning lines are outlined and Sparky, the spark-plug mascot, celebrates once the reels stop" width="720" />
+  <img src="docs/images/spin-sparky.gif" alt="A round of Lucky Garage: the reels spin with motion blur and stop sharp, winning lines are outlined and Sparky, the spark-plug mascot, celebrates once the reels stop" width="720" />
 </p>
 
 The platform consists of four connected products:
@@ -19,13 +19,13 @@ The platform consists of four connected products:
 
 ## Screenshots
 
-| Game (desktop)                                                                     | Game (phone, 390 px)                                                                       |
-| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| ![The game in landscape layout with Sparky beside the reels](docs/images/game.jpg) | ![The game in portrait layout with Sparky beside the balance](docs/images/game-mobile.jpg) |
+| Game (desktop)                                                                            | Game (phone, 390 px)                                                                              |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| ![The game in landscape layout with Sparky beside the reels](docs/images/game-sparky.jpg) | ![The game in portrait layout with Sparky beside the balance](docs/images/game-mobile-sparky.jpg) |
 
 **Architecture inspector** beside the live game, after the "duplicate request" fault scenario passed:
 
-![Architecture inspector with fault and recovery scenarios](docs/images/inspector.jpg)
+![Architecture inspector with fault and recovery scenarios](docs/images/inspector-sparky.jpg)
 
 **Configuration studio** (reel strip editor, window preview, live exact math report) and **mathematical laboratory** (exact enumeration, RTP breakdown by symbol):
 
@@ -37,7 +37,7 @@ The platform consists of four connected products:
 
 **Portfolio example**: a plain HTML page embedding the built game as a Web Component and as an iframe:
 
-![Portfolio example page](docs/images/portfolio.jpg)
+![Portfolio example page](docs/images/portfolio-sparky.jpg)
 
 ## Quick start
 

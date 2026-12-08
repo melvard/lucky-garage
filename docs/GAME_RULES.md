@@ -85,6 +85,10 @@ Scatter pays are multiples of the **total bet**, anywhere in the window:
 - Free spins are played at the bet of the spin that triggered them and cost nothing extra.
 - The feature ends when no free spins remain.
 
+### Optional: sticky wilds
+
+A configuration can turn on **sticky wilds** in the studio (off in the published game). With it on, every Lucky Magnet that lands during free spins stays in place for the rest of the feature: later free spins show the wild on that cell whatever the reel stops on, and it takes part in every line, as any wild does. A held wild on a cell also means no Fuel Pump can show there. Wilds from the spin that triggered the feature are not held, and held wilds are cleared when the feature ends. The game shows held wilds on a gold-rimmed tile that stays still while the reels spin beneath it ([ADR-0060](DECISIONS.md)).
+
 ## Fair-play statement
 
 - All outcomes come from a fixed, documented probability model. Nothing adapts to the player, the session, the balance or the time.

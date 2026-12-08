@@ -13,7 +13,7 @@ import type { ConsistencyReport } from "./consistency.js";
 import { InspectorLog } from "./log.js";
 import { SCENARIOS, checkTarget, runScenario } from "./scenarios.js";
 import type { ScenarioResult } from "./scenarios.js";
-import type { InspectorTarget } from "./target.js";
+import type { DrawCallStats, FrameCaptureData, InspectorTarget } from "./target.js";
 
 /**
  * Headless architecture inspector. Observes the game through its trace
@@ -169,6 +169,21 @@ export class InspectorModel {
       const faults = await this.options.target.service.clearFaults();
       this.patch({ faults, message: { kind: "info", text: "Faults cleared" } });
     });
+  }
+
+  /** The game's draw calls per frame now; null when it does not measure them. */
+  renderStats(): DrawCallStats | null {
+    return this.options.target.renderStats?.() ?? null;
+  }
+
+  /** The last frame captured, kept while the inspector is open. */
+  lastCapture: FrameCaptureData | null = null;
+
+  /** Renders one frame now and records its draw calls; null when the game cannot. */
+  captureFrame(): FrameCaptureData | null {
+    const capture = this.options.target.captureFrame?.() ?? null;
+    if (capture !== null) this.lastCapture = capture;
+    return capture;
   }
 
   duplicateNextRequest(): void {

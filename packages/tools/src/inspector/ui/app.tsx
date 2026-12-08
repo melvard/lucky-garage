@@ -11,9 +11,18 @@ import {
   TimelinePanel,
   WalletPanel,
 } from "./panels.js";
+import { FramePanel } from "./frame-debugger.js";
 
 export type InspectorTab =
-  "timeline" | "requests" | "state" | "rounds" | "wallet" | "config" | "performance" | "faults";
+  | "timeline"
+  | "requests"
+  | "state"
+  | "rounds"
+  | "wallet"
+  | "config"
+  | "performance"
+  | "frame"
+  | "faults";
 
 const TABS: readonly { readonly id: InspectorTab; readonly label: string }[] = [
   { id: "faults", label: "Faults" },
@@ -24,6 +33,7 @@ const TABS: readonly { readonly id: InspectorTab; readonly label: string }[] = [
   { id: "wallet", label: "Wallet" },
   { id: "config", label: "Config" },
   { id: "performance", label: "Performance" },
+  { id: "frame", label: "Draw calls" },
 ];
 
 export function InspectorApp({
@@ -77,6 +87,7 @@ export function InspectorApp({
         {tab === "wallet" && <WalletPanel {...props} />}
         {tab === "config" && <ConfigPanel {...props} />}
         {tab === "performance" && <PerformancePanel {...props} />}
+        {tab === "frame" && <FramePanel {...props} />}
         {tab === "faults" && <FaultsPanel {...props} />}
       </div>
     </div>

@@ -119,6 +119,13 @@ export const FreeSpinsRulesSchema = z.strictObject({
   multiplier: intIn(LIMITS.multiplier),
   /** Maximum number of retriggers per feature; further triggers award nothing. */
   maxRetriggers: intIn(LIMITS.maxRetriggers),
+  /**
+   * Wilds that land during free spins stay in place until the feature ends
+   * (ADR-0060). Absent means off, so earlier configurations keep their hash.
+   * With sticky wilds free spins are no longer independent, and the feature's
+   * figures are estimated rather than exact.
+   */
+  stickyWilds: z.boolean().optional(),
 });
 export type FreeSpinsRules = z.infer<typeof FreeSpinsRulesSchema>;
 

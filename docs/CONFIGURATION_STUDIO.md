@@ -50,7 +50,7 @@ Every editable parameter has metadata in [`params.ts`](../packages/tools/src/stu
 | Reel strips | base and free-spin sets, per reel: change, insert or remove positions (10–120); window preview at any stop with circular wrap; occurrence counts per reel; scatter spacing                                                            |
 | Paylines    | interactive 5 × 3 grid per line; add (fresh id, first unused pattern) and remove (1–50 lines); duplicate patterns and ids are reported                                                                                                |
 | Paytable    | line pays per symbol and match count; scatter pays                                                                                                                                                                                    |
-| Free spins  | trigger count, awards per scatter count, multiplier, retrigger cap                                                                                                                                                                    |
+| Free spins  | trigger count, awards per scatter count, multiplier, retrigger cap, sticky wilds (on/off, off by default)                                                                                                                             |
 | Stake       | coin values (ascending), default, credit decimals                                                                                                                                                                                     |
 
 All edit operations are pure functions in [`draft.ts`](../packages/tools/src/studio/draft.ts), unit- and property-tested.
@@ -64,6 +64,8 @@ Recomputed after each valid edit, in a Web Worker (about 0.3 s for the canonical
 - advisory notes (RTP above 100% or below 85%, an unreachable feature). Notes never block activation.
 
 The method is exact and does not depend on strip length: base and free spins analytically, the feature as a Markov chain with Wald's identity (`analyticRound`, [MATHEMATICAL_MODEL.md §11](MATHEMATICAL_MODEL.md)). It agrees exactly with exhaustive enumeration (tested on a toy model and against the committed canonical report). Variance, hit frequency and the full distribution need enumeration and belong to the laboratory (M8).
+
+**Sticky wilds are estimated, not exact** ([ADR-0060](DECISIONS.md)). Held wilds make each free spin depend on the ones before it, so neither Wald's identity nor the enumeration applies to the feature. With the option on, the report keeps the base game exact and simulates the feature from a fixed seed (30,000 features, stratified by award; `estimateStickyRound`), shows the RTP as "≈" with a 95% confidence interval and no exact fraction, and takes about 1–2 s. The laboratory shows a notice that its exact free-spins and round figures do not apply; its Monte Carlo holds the wilds and is the reference for such a version. On the canonical free reels (three wilds on each of reels 2–5) held wilds pile up quickly: RTP rises to roughly 790%, so the option needs wild-light free reels to be playable.
 
 ## 5. Versions, diff, restore
 

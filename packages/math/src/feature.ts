@@ -1,4 +1,6 @@
+import type { Position } from "./lines.js";
 import type { Model } from "./model.js";
+import { wildPositions } from "./spin.js";
 import type { SpinEvaluation } from "./spin.js";
 
 /**
@@ -16,6 +18,10 @@ import type { SpinEvaluation } from "./spin.js";
  * Terminal state: `complete`. Any transition from it is an error. Because each
  * retrigger is capped, the feature always terminates; the number of free spins
  * is at most (1 + maxRetriggers) × max(awards).
+ *
+ * Sticky wilds (ADR-0060): when the model holds wilds, every wild visible after
+ * a free spin joins `sticky`, the cells held for the rest of the feature. The
+ * set only grows; wilds from the triggering base spin are not held.
  */
 
 export type FreeSpinsPhase = "active" | "complete";
@@ -30,6 +36,8 @@ export interface FreeSpinsState {
   readonly retriggers: number;
   /** Accumulated feature win in coins (multiplier already applied). */
   readonly totalWin: number;
+  /** Cells held as wilds for the next free spin, reel then row order (sticky wilds). */
+  readonly sticky: readonly Position[];
 }
 
 export type RetriggerOutcome = "none" | "applied" | "capped";
@@ -49,7 +57,15 @@ export function startFreeSpins(awarded: number): FreeSpinsState {
   if (!Number.isInteger(awarded) || awarded < 1) {
     throw new FeatureStateError(`Free spins need a positive award, got ${awarded}`);
   }
-  return { phase: "active", awarded, played: 0, remaining: awarded, retriggers: 0, totalWin: 0 };
+  return {
+    phase: "active",
+    awarded,
+    played: 0,
+    remaining: awarded,
+    retriggers: 0,
+    totalWin: 0,
+    sticky: [],
+  };
 }
 
 export function applyFreeSpin(
@@ -84,6 +100,16 @@ export function applyFreeSpin(
       remaining,
       retriggers: state.retriggers + (retrigger === "applied" ? 1 : 0),
       totalWin: state.totalWin + spin.totalWin,
+      sticky: model.freeSpins.stickyWilds
+        ? mergeHeld(state.sticky, wildPositions(model, spin.window))
+        : [],
     },
   };
+}
+
+/** Union of two cell lists, sorted reel then row. */
+function mergeHeld(held: readonly Position[], landed: readonly Position[]): Position[] {
+  const cells = new Map<number, Position>();
+  for (const p of [...held, ...landed]) cells.set(p[0] * 16 + p[1], [p[0], p[1]]);
+  return [...cells.entries()].sort(([a], [b]) => a - b).map(([, p]) => p);
 }

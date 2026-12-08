@@ -25,6 +25,7 @@ describe("free-spins state machine", () => {
       remaining: 8,
       retriggers: 0,
       totalWin: 0,
+      sticky: [],
     });
     expect(() => startFreeSpins(0)).toThrow(FeatureStateError);
   });

@@ -19,3 +19,4 @@ export type {
 export { defineGameElement } from "./element.js";
 export type { LuckyGarageGameElement } from "./element.js";
 export { ART_SYMBOL_IDS } from "@lucky-garage/render";
+export type { CapturedCall, FrameCapture, RenderStats } from "@lucky-garage/render";

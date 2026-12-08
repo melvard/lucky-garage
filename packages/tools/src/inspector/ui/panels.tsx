@@ -4,6 +4,8 @@ import { FAULT_KINDS, ROUND_STATES } from "@lucky-garage/domain";
 import type { FaultKind, RoundView } from "@lucky-garage/domain";
 import type { TimelineSource } from "../log.js";
 import type { InspectorModel, InspectorState } from "../model.js";
+import type { DrawCallStats } from "../target.js";
+import { DrawCallChart } from "./draw-call-chart.js";
 import { clock, credits, decimalsOf, json, short } from "./format.js";
 
 interface Props {
@@ -286,6 +288,9 @@ function RoundDetail({ model, state, round }: Props & { readonly round: RoundVie
             <dd>
               {round.feature.played}/{round.feature.played + round.feature.remaining} spins,{" "}
               {round.feature.retriggers} retriggers
+              {round.feature.sticky !== undefined && round.feature.sticky.length > 0
+                ? `, ${String(round.feature.sticky.length)} wilds held`
+                : ""}
             </dd>
           </>
         )}
@@ -552,8 +557,23 @@ function useFrameRate(): number | null {
   return fps;
 }
 
+/** Re-reads the game's draw-call stats twice a second while the panel is open. */
+function useRenderStats(model: InspectorModel): DrawCallStats | null {
+  const [stats, setStats] = useState<DrawCallStats | null>(() => model.renderStats());
+  useEffect(() => {
+    const id = setInterval(() => {
+      setStats(model.renderStats());
+    }, 500);
+    return () => {
+      clearInterval(id);
+    };
+  }, [model]);
+  return stats;
+}
+
 export function PerformancePanel({ model }: Props) {
   const fps = useFrameRate();
+  const render = useRenderStats(model);
   const memory = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
   const rows = model.log.latencyStats();
   return (
@@ -562,6 +582,14 @@ export function PerformancePanel({ model }: Props) {
       <dl className="lgs-stats">
         <dt>Page frame rate</dt>
         <dd>{fps === null ? "measuring…" : `${fps.toFixed(0)} fps`}</dd>
+        <dt>Draw calls per frame</dt>
+        <dd>
+          {render === null
+            ? "not measured"
+            : render.frames === 0
+              ? "measuring…"
+              : `${render.drawCalls.last} now · ${render.drawCalls.average.toFixed(1)} avg · ${render.drawCalls.max} peak`}
+        </dd>
         {memory !== undefined && (
           <>
             <dt>JS heap (Chromium only)</dt>
@@ -575,6 +603,7 @@ export function PerformancePanel({ model }: Props) {
         <dt>Faults fired</dt>
         <dd>{model.log.faultsTriggered}</dd>
       </dl>
+      {render !== null && <DrawCallChart history={render.history} />}
       <h3>Latency by request type</h3>
       <table className="lgs-table lgs-compact">
         <thead>
@@ -607,6 +636,11 @@ export function PerformancePanel({ model }: Props) {
       <p className="lgs-note">
         Round trip: from the client's send to the response, measured on the page. Service: handling
         inside the worker, including the storage transaction. Last 200 samples per type.
+      </p>
+      <p className="lgs-note">
+        Draw calls: WebGL draw calls the game's renderer issues per frame, over the last 1,000
+        frames, updated twice a second. Sparky draws on his own 2D canvas, which reaches WebGL as
+        one textured sprite. Measured in educational mode only.
       </p>
     </section>
   );

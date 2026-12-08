@@ -1,6 +1,6 @@
 import type { Model } from "../model.js";
 import type { Rng } from "../rng.js";
-import { buildTables, evaluateFast } from "./tables.js";
+import { buildTables, evaluateFast, evaluateFastHeld } from "./tables.js";
 import type { FastTables } from "./tables.js";
 
 /**
@@ -15,6 +15,9 @@ import type { FastTables } from "./tables.js";
  *
  * Accumulators from independent runs (different seeds) can be merged, so the
  * work parallelises across workers.
+ *
+ * With sticky wilds (ADR-0060) free spins carry the held-wild mask from spin
+ * to spin; simulation is then the only source of the feature's figures.
  */
 export interface MonteCarloAccumulator {
   rounds: number;
@@ -83,8 +86,9 @@ export function simulateRounds(
   acc: MonteCarloAccumulator = emptyAccumulator(),
 ): MonteCarloAccumulator {
   const stops = new Int32Array(model.reels);
-  const out = new Int32Array(1);
-  const { triggerCount, awards, maxRetriggers } = model.freeSpins;
+  const out = new Int32Array(2);
+  const cells = new Uint8Array(model.reels * model.rows);
+  const { triggerCount, awards, maxRetriggers, stickyWilds } = model.freeSpins;
   const award = (scatters: number): number =>
     scatters >= triggerCount ? (awards[Math.min(scatters, model.reels)] ?? 0) : 0;
   const draw = (t: FastTables): void => {
@@ -107,9 +111,15 @@ export function simulateRounds(
       acc.triggers += 1;
       let remaining = initial;
       let retriggers = 0;
+      let held = 0;
       while (remaining > 0) {
         draw(tables.free);
-        win += evaluateFast(tables.free, stops, out);
+        if (stickyWilds) {
+          win += evaluateFastHeld(tables.free, stops, held, out, cells);
+          held = out[1] ?? 0;
+        } else {
+          win += evaluateFast(tables.free, stops, out);
+        }
         acc.freeSpins += 1;
         remaining -= 1;
         const added = award(out[0] ?? 0);

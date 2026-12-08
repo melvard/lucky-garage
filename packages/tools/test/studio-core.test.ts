@@ -320,3 +320,40 @@ describe("studio checks and report", () => {
     expect(stableJson({ b: 1, a: [2, { d: 1, c: 2 }] })).toBe('{"a":[2,{"c":2,"d":1}],"b":1}');
   });
 });
+
+describe("sticky wilds option (ADR-0060)", () => {
+  it("is a free-spins parameter, off by default", () => {
+    const meta = PARAMS.find((p) => p.id === "freeSpins.stickyWilds");
+    expect(meta).toMatchObject({ section: "freeSpins", type: "boolean" });
+    expect(base().features.freeSpins.stickyWilds).toBeUndefined();
+  });
+
+  it("turns on, and turning it off again gives back the same configuration", () => {
+    const on = setFreeSpins(base(), { stickyWilds: true });
+    expect(on.features.freeSpins.stickyWilds).toBe(true);
+    expect(validateConfig(on).ok).toBe(true);
+    const off = setFreeSpins(on, { stickyWilds: false });
+    expect("stickyWilds" in off.features.freeSpins).toBe(false);
+    expect(sameConfig(off, base())).toBe(true);
+  });
+
+  it("shows up in the diff", () => {
+    const entries = diffConfigs(base(), setFreeSpins(base(), { stickyWilds: true }));
+    expect(formatDiff(entries)).toContain("Sticky wilds");
+    expect(entries.map((e) => e.section)).toEqual(["freeSpins"]);
+  });
+
+  it("reports an estimated RTP with a confidence interval and no exact value", () => {
+    const v = validateConfig(setFreeSpins(base(), { stickyWilds: true }));
+    if (!v.ok) throw new Error("invalid");
+    const r = studioReport(v.config);
+    expect(r.rtp.exact).toBeNull();
+    expect(r.estimate).toBeDefined();
+    const [lo, hi] = r.estimate?.ci95 ?? [0, 0];
+    expect(lo).toBeLessThan(r.rtp.value);
+    expect(hi).toBeGreaterThan(r.rtp.value);
+    // The base game is unchanged and exact.
+    expect(r.rtpBase).toBeCloseTo(studioReport(CANONICAL_CONFIG).rtpBase, 12);
+    expect(studioReport(CANONICAL_CONFIG).estimate).toBeUndefined();
+  });
+});

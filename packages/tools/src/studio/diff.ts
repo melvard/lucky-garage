@@ -107,6 +107,12 @@ export function diffConfigs(a: GameConfig, b: GameConfig): DiffEntry[] {
     change("freeSpins", `Award for ${n} scatters`, fa.awards[n], fb.awards[n]);
   change("freeSpins", "Win multiplier", fa.multiplier, fb.multiplier);
   change("freeSpins", "Retrigger cap", fa.maxRetriggers, fb.maxRetriggers);
+  change(
+    "freeSpins",
+    "Sticky wilds",
+    fa.stickyWilds === true ? "on" : "off",
+    fb.stickyWilds === true ? "on" : "off",
+  );
 
   // Stake
   change("stake", "Coin values", a.stake.coinValues.join(", "), b.stake.coinValues.join(", "));

@@ -511,6 +511,22 @@ export function FreeSpinsEditor({ model, state }: EditorProps) {
           />
         )}
       </Field>
+      <Field param="freeSpins.stickyWilds" issues={state.issues}>
+        {(id) => (
+          <label className="lgs-inline">
+            <input
+              id={id}
+              type="checkbox"
+              checked={fs.stickyWilds === true}
+              onChange={(event) => {
+                const on = event.currentTarget.checked;
+                model.edit((x) => setFreeSpins(x, { stickyWilds: on }));
+              }}
+            />{" "}
+            Hold wilds until the feature ends
+          </label>
+        )}
+      </Field>
     </section>
   );
 }

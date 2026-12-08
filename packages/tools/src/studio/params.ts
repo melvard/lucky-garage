@@ -21,7 +21,8 @@ export const SECTIONS: readonly { readonly id: Section; readonly label: string }
   { id: "stake", label: "Stake" },
 ];
 
-export type ParamType = "integer" | "text" | "enum" | "symbol-list" | "row-pattern" | "pay-table";
+export type ParamType =
+  "integer" | "boolean" | "text" | "enum" | "symbol-list" | "row-pattern" | "pay-table";
 
 export interface Range {
   readonly min: number;
@@ -204,6 +205,16 @@ export const PARAMS: readonly ParamMeta[] = [
       "How many times one feature can be extended. The cap makes the feature a finite Markov chain, so its expectation is exact.",
     dependsOn: ["reels.free"],
     path: ["features", "freeSpins", "maxRetriggers"],
+  }),
+  p({
+    id: "freeSpins.stickyWilds",
+    section: "freeSpins",
+    label: "Sticky wilds",
+    type: "boolean",
+    explanation:
+      "Wilds that land during free spins stay in place until the feature ends. Free spins then depend on each other, so the feature's RTP is estimated by simulation (with a 95% confidence interval) instead of computed exactly. Wild-heavy free reels can push RTP far above 100%.",
+    dependsOn: ["reels.free", "freeSpins.multiplier"],
+    path: ["features", "freeSpins", "stickyWilds"],
   }),
   p({
     id: "stake.coinValues",

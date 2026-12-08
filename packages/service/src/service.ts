@@ -486,9 +486,10 @@ export class GameService {
       remaining: round.feature.remaining,
       retriggers: round.feature.retriggers,
       totalWin: round.feature.winCoins,
+      sticky: round.feature.sticky ?? [],
     };
     const rng = new Xoshiro128StarStar(round.rng.state);
-    const spin = evaluateSpin(model, "free", drawStops(model, "free", rng));
+    const spin = evaluateSpin(model, "free", drawStops(model, "free", rng), state.sticky);
     const next = applyFreeSpin(model, state, spin);
     const baseWin = round.spins[0]?.winCoins ?? 0;
     const winCoins = baseWin + next.state.totalWin;
@@ -753,6 +754,7 @@ function featureView(state: FreeSpinsState): NonNullable<RoundView["feature"]> {
     remaining: state.remaining,
     retriggers: state.retriggers,
     winCoins: state.totalWin,
+    ...(state.sticky.length > 0 ? { sticky: state.sticky.map(([r, w]) => [r, w] as const) } : {}),
   };
 }
 
@@ -787,6 +789,9 @@ function spinRecord(
     win: scaleMinor(coinValue, spin.totalWin),
     retrigger,
     added,
+    ...(spin.sticky !== undefined && spin.sticky.length > 0
+      ? { sticky: spin.sticky.map(([reel, row]) => [reel, row] as const) }
+      : {}),
   };
 }
 

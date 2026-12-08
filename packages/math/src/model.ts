@@ -45,6 +45,8 @@ export interface Model {
     readonly awards: Int32Array;
     readonly multiplier: number;
     readonly maxRetriggers: number;
+    /** Wilds landing in free spins are held until the feature ends (ADR-0060). */
+    readonly stickyWilds: boolean;
   };
 }
 
@@ -89,6 +91,7 @@ export function compileModel(config: ValidatedConfig): Model {
       awards: byCount(fs.awards),
       multiplier: fs.multiplier,
       maxRetriggers: fs.maxRetriggers,
+      stickyWilds: fs.stickyWilds === true,
     },
   };
 }

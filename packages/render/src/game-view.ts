@@ -7,8 +7,14 @@ import {
   Sprite,
   Text,
   TilingSprite,
+  UPDATE_PRIORITY,
+  WebGLRenderer,
 } from "pixi.js";
 import type { Texture } from "pixi.js";
+import { captureFrame } from "./frame-capture.js";
+import type { FrameCapture } from "./frame-capture.js";
+import { DrawCallMeter, instrumentDrawCalls } from "./render-stats.js";
+import type { RenderStats } from "./render-stats.js";
 import { displayBalance } from "@lucky-garage/client";
 import type { ControllerSnapshot, Presenter } from "@lucky-garage/client";
 import { MANIFEST } from "@lucky-garage/art";
@@ -16,6 +22,7 @@ import type {
   GameConfig,
   GameMode,
   Minor,
+  Position,
   RoundView,
   SpinRecord,
   SymbolDef,
@@ -79,6 +86,8 @@ export interface GameViewOptions {
   readonly onMute?: () => void;
   /** Text for the screen-reader live region. */
   readonly onAnnounce?: (text: string) => void;
+  /** Count WebGL draw calls per frame for the inspector (ADR-0061). Default off. */
+  readonly measureDrawCalls?: boolean;
 }
 
 /** Size of the fallback tiles drawn for symbol ids without authored art. */
@@ -134,6 +143,8 @@ interface Scene {
   readonly reelLayers: Container[];
   readonly reelBlurs: BlurFilterPass[];
   readonly lines: Graphics;
+  /** Sticky wilds held in place over their cells (ADR-0060). */
+  readonly held: Container;
   readonly fx: Container;
   readonly banner: Container;
   readonly bannerTitle: Text;
@@ -168,6 +179,8 @@ export class GameView implements Presenter {
   private snapshot: ControllerSnapshot | null = null;
   private winText = "";
   private highlighted: SpinRecord | null = null;
+  /** Cells shown as held wilds; changed only once the reels have stopped. */
+  private heldCells: readonly Position[] = [];
   private lineProgress = 1;
   private bannerVisible = false;
   private destroyed = false;
@@ -192,6 +205,50 @@ export class GameView implements Presenter {
     app.ticker.add((ticker) => {
       this.tick(ticker.deltaMS);
     });
+    if (options.measureDrawCalls === true) this.startDrawCallMeter();
+  }
+
+  private drawCalls: DrawCallMeter | null = null;
+  private stopDrawCalls: (() => void) | null = null;
+
+  /** Wraps the WebGL context's draw methods; a frame ends after Pixi renders it. */
+  private startDrawCallMeter(): void {
+    const renderer = this.app.renderer;
+    if (!(renderer instanceof WebGLRenderer)) return;
+    const meter = new DrawCallMeter();
+    const uninstall = instrumentDrawCalls(renderer.gl, () => {
+      meter.draw();
+    });
+    const endFrame = (): void => {
+      meter.endFrame();
+    };
+    // Pixi renders at LOW priority; UTILITY runs after it in the same tick.
+    this.app.ticker.add(endFrame, undefined, UPDATE_PRIORITY.UTILITY);
+    this.drawCalls = meter;
+    this.stopDrawCalls = () => {
+      this.app.ticker.remove(endFrame);
+      uninstall();
+    };
+  }
+
+  /**
+   * Renders one frame now and records every draw call with a preview after
+   * each (ADR-0062). Null when destroyed or not on WebGL.
+   */
+  captureFrame(): FrameCapture | null {
+    const renderer = this.app.renderer;
+    if (this.destroyed || !(renderer instanceof WebGLRenderer)) return null;
+    const capture = captureFrame(renderer.gl, () => {
+      this.app.render();
+    });
+    // The capture's own render is not one of the game's frames.
+    this.drawCalls?.discard();
+    return capture;
+  }
+
+  /** Draw calls per frame, or null when not measured (demo mode, or not WebGL). */
+  renderStats(): RenderStats | null {
+    return this.drawCalls?.stats("webgl") ?? null;
   }
 
   static async create(options: GameViewOptions): Promise<GameView> {
@@ -275,6 +332,8 @@ export class GameView implements Presenter {
     const pace = this.pace;
     this.clearWinDisplay();
     this.setMode(spin.mode);
+    // The wilds held for this spin stay in place while the reels move under them.
+    this.setHeld(spin.mode === "free" ? (spin.sticky ?? []) : []);
     this.spinning = true;
     this.setMascotBase("spin");
     this.sound("spinStart");
@@ -307,6 +366,8 @@ export class GameView implements Presenter {
     this.drawAllReels();
     this.spinning = false;
     this.setMascotBase("idle");
+    // Wilds that just landed join the held ones, now that the reels show them.
+    if (spin.mode === "free") this.setHeld(round.feature?.sticky ?? spin.sticky ?? []);
 
     const hasWin = spin.lineWins.length > 0 || spin.scatter.count >= 3;
     if (spin.winCoins > 0) this.winText = `Spin win ${credits(spin.win, config)}`;
@@ -333,6 +394,8 @@ export class GameView implements Presenter {
     );
     this.sound("featureIntro");
     this.mascot.play("featureIntro");
+    // A resumed feature shows the wilds it was holding when it was interrupted.
+    this.setHeld(resumed ? (round.feature?.sticky ?? []) : []);
     this.bannerBurst(seedFrom(`${round.id}:intro`));
     await this.showBanner(
       resumed ? "FREE SPINS RESUMED" : "FREE SPINS",
@@ -348,6 +411,7 @@ export class GameView implements Presenter {
     this.options.onAnnounce?.(`Free spins complete. ${text(featureWin)} credits.`);
     this.sound("featureOutro");
     this.mascot.play("featureOutro");
+    this.setHeld([]);
     // Counts up to the exact amount; the last frame always shows the total.
     const countUp = (t: number) => {
       if (this.scene === null) return;
@@ -430,6 +494,9 @@ export class GameView implements Presenter {
     this.destroyScene();
     this.particles = [];
     this.symbolAnims = [];
+    this.stopDrawCalls?.();
+    this.stopDrawCalls = null;
+    this.drawCalls = null;
     this.app.destroy({ removeView: true }, { children: true });
     this.destroyOwnTextures();
     this.textures.clear();
@@ -686,6 +753,7 @@ export class GameView implements Presenter {
       }),
     );
     const lines = new Graphics();
+    const held = new Container();
     const fx = new Container();
 
     const banner = new Container();
@@ -721,6 +789,7 @@ export class GameView implements Presenter {
       frame.under,
       reelsLayer,
       mask,
+      held,
       frame.over,
       lines,
       hud.container,
@@ -737,6 +806,7 @@ export class GameView implements Presenter {
       reelLayers,
       reelBlurs,
       lines,
+      held,
       fx,
       banner,
       bannerTitle,
@@ -745,6 +815,7 @@ export class GameView implements Presenter {
       ...hud.parts,
     };
     this.drawAllReels();
+    this.drawHeld();
     this.drawLines();
     this.refreshHud();
   }
@@ -1006,6 +1077,49 @@ export class GameView implements Presenter {
       }
     }
     cell.lids.visible = false;
+  }
+
+  private setHeld(cells: readonly Position[]): void {
+    const same =
+      cells.length === this.heldCells.length &&
+      cells.every(([reel, row], i) => {
+        const [heldReel, heldRow] = this.heldCells[i] ?? [-1, -1];
+        return heldReel === reel && heldRow === row;
+      });
+    if (same) return;
+    this.heldCells = cells.map(([reel, row]) => [reel, row] as const);
+    this.drawHeld();
+  }
+
+  /** Draws each held wild on a paper tile with a gold rim, over the reel below it. */
+  private drawHeld(): void {
+    const scene = this.scene;
+    const config = this.config;
+    if (scene === null || config === null) return;
+    for (const child of scene.held.removeChildren()) child.destroy({ children: true });
+    const wild = config.symbols.find((s) => s.kind === "wild");
+    const texture = wild === undefined ? undefined : this.textures.get(wild.id);
+    if (texture === undefined) return;
+    const L = this.layout;
+    const inset = 3;
+    for (const [reel, row] of this.heldCells) {
+      const { x, y } = cellCentre(L, reel, row);
+      const tile = new Container();
+      tile.position.set(x, y);
+      const w = L.cell.width - inset * 2;
+      const h = L.cell.height - inset * 2;
+      tile.addChild(
+        new Graphics()
+          .roundRect(-w / 2, -h / 2, w, h, 18)
+          .fill({ color: PAPER })
+          .stroke({ width: 7, color: 0xf1c40f }),
+      );
+      const sprite = new Sprite(texture);
+      sprite.anchor.set(0.5);
+      sprite.scale.set(Math.min(L.cell.width / texture.width, L.cell.height / texture.height));
+      tile.addChild(sprite);
+      scene.held.addChild(tile);
+    }
   }
 
   private drawLines(): void {

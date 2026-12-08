@@ -14,7 +14,7 @@ import type {
 import { PROTOCOL_VERSION } from "@lucky-garage/domain";
 import type { RequestType, RoundView } from "@lucky-garage/domain";
 import { GameView } from "@lucky-garage/render";
-import type { MascotChoice } from "@lucky-garage/render";
+import type { FrameCapture, MascotChoice, RenderStats } from "@lucky-garage/render";
 import { AUTOPLAY_COUNT, AccessibilityLayer, STYLES } from "./accessibility.js";
 import { AUTOPLAY_STOP_TEXT, controlsState, stepCoinValue } from "./controls.js";
 
@@ -58,6 +58,10 @@ export interface GameDebug {
    * key, separate request id), like a double submit.
    */
   duplicateNextRequest(types?: readonly RequestType[]): void;
+  /** WebGL draw calls per frame (ADR-0061); null if the renderer is not WebGL. */
+  renderStats(): RenderStats | null;
+  /** Renders one frame now and records its draw calls (ADR-0062); null if not WebGL. */
+  captureFrame(): FrameCapture | null;
 }
 
 export interface GameEvents {
@@ -225,6 +229,7 @@ export async function createGame(options: CreateGameOptions): Promise<GameHandle
       onAnnounce: (text) => {
         a11y.announce(text);
       },
+      measureDrawCalls: mode === "educational",
     });
   } catch (error) {
     runAll(cleanups);
@@ -333,6 +338,8 @@ export async function createGame(options: CreateGameOptions): Promise<GameHandle
             duplicateNextRequest: (types = ["round.play", "round.freeSpin", "wallet.refill"]) => {
               duplicator.arm(types);
             },
+            renderStats: () => view.renderStats(),
+            captureFrame: () => view.captureFrame(),
           },
     get muted() {
       return view.muted;

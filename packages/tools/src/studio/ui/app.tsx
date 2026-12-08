@@ -41,12 +41,27 @@ function ReportPanel({ state }: { readonly state: StudioState }) {
           <dl className="lgs-stats">
             <dt>RTP</dt>
             <dd>
-              <strong>{pct(r.report.rtp.value)}</strong>
+              <strong>
+                {r.report.estimate !== undefined ? "≈ " : ""}
+                {pct(r.report.rtp.value)}
+              </strong>
+              {r.report.estimate !== undefined ? (
+                <>
+                  {" "}
+                  <small>
+                    estimated, 95% CI {pct(r.report.estimate.ci95[0])}–
+                    {pct(r.report.estimate.ci95[1])}
+                  </small>
+                </>
+              ) : null}
             </dd>
             <dt>Base game</dt>
             <dd>{pct(r.report.rtpBase)}</dd>
             <dt>Free spins</dt>
-            <dd>{pct(r.report.rtpFeature)}</dd>
+            <dd>
+              {r.report.estimate !== undefined ? "≈ " : ""}
+              {pct(r.report.rtpFeature)}
+            </dd>
             <dt>Feature</dt>
             <dd>
               {r.report.triggerEvery === null
@@ -58,17 +73,29 @@ function ReportPanel({ state }: { readonly state: StudioState }) {
             <dt>Total bet</dt>
             <dd>{r.report.totalBetCoins} coins</dd>
           </dl>
-          <details className="lgs-help">
-            <summary>Exact value and method</summary>
-            <p>
-              RTP = <code className="lgs-wrap">{r.report.rtp.exact}</code>
-            </p>
-            <p>
-              Exact rational arithmetic: base and free spins analytically, the feature through its
-              Markov chain (Wald's identity). Computed in {Math.round(r.report.computeMs)} ms.
-              Variance and hit frequency need full enumeration (laboratory).
-            </p>
-          </details>
+          {r.report.estimate === undefined ? (
+            <details className="lgs-help">
+              <summary>Exact value and method</summary>
+              <p>
+                RTP = <code className="lgs-wrap">{r.report.rtp.exact}</code>
+              </p>
+              <p>
+                Exact rational arithmetic: base and free spins analytically, the feature through its
+                Markov chain (Wald's identity). Computed in {Math.round(r.report.computeMs)} ms.
+                Variance and hit frequency need full enumeration (laboratory).
+              </p>
+            </details>
+          ) : (
+            <details className="lgs-help" open>
+              <summary>Estimated: sticky wilds</summary>
+              <p>
+                Held wilds make each free spin depend on the ones before it, so the feature has no
+                exact value here. The base game is exact; the feature is simulated from a fixed seed
+                ({r.report.estimate.features.toLocaleString("en")} features, stratified by award).
+                Computed in {Math.round(r.report.computeMs)} ms.
+              </p>
+            </details>
+          )}
           {reportNotes(r.report).map((note) => (
             <p key={note} className="lgs-note lgs-advice">
               {note}

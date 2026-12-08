@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { CHART_CSS } from "../../lab/ui/styles.js";
 import { STUDIO_CSS } from "../../studio/ui/styles.js";
 import { InspectorModel } from "../model.js";
 import type { InspectorModelOptions } from "../model.js";
@@ -20,7 +21,7 @@ export function mountInspector(
   options: InspectorModelOptions,
 ): InspectorHandle {
   const style = document.createElement("style");
-  style.textContent = STUDIO_CSS + INSPECTOR_CSS;
+  style.textContent = STUDIO_CSS + CHART_CSS + INSPECTOR_CSS;
   const host = document.createElement("div");
   host.className = "lgi-host";
   container.append(style, host);

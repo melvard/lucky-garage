@@ -11,9 +11,9 @@ import type { MouseEvent, ReactNode } from "react";
 
 /** Validated categorical slots (light surface), assigned in this order. */
 export const SERIES_COLORS = ["#257de0", "#f47230", "#00b894"] as const;
-const INK = "#191919";
-const INK_2 = "#666666";
-const GRID = "#e4e4e4";
+export const INK = "#191919";
+export const INK_2 = "#666666";
+export const GRID = "#e4e4e4";
 
 export interface Series {
   readonly name: string;
@@ -57,7 +57,7 @@ function Legend({ series }: { readonly series: readonly Series[] }) {
   );
 }
 
-function Tooltip({
+export function Tooltip({
   x,
   y,
   children,
@@ -82,7 +82,7 @@ function Tooltip({
   );
 }
 
-function DataTable({
+export function DataTable({
   caption,
   columns,
   rows,

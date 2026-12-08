@@ -174,6 +174,7 @@ export type FreeSpinsPatch = Partial<{
   triggerCount: number;
   multiplier: number;
   maxRetriggers: number;
+  stickyWilds: boolean;
 }>;
 
 export function setFreeSpins(draft: Draft, patch: FreeSpinsPatch): Draft {
@@ -184,6 +185,9 @@ export function setFreeSpins(draft: Draft, patch: FreeSpinsPatch): Draft {
   if (patch.multiplier !== undefined) fs.multiplier = clamp(patch.multiplier, LIMITS.multiplier);
   if (patch.maxRetriggers !== undefined)
     fs.maxRetriggers = clamp(patch.maxRetriggers, LIMITS.maxRetriggers);
+  // Off is stored as absent, so turning it back off restores the original hash.
+  if (patch.stickyWilds === true) fs.stickyWilds = true;
+  else if (patch.stickyWilds === false) delete fs.stickyWilds;
   return next;
 }
 

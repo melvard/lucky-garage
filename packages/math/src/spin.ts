@@ -19,6 +19,10 @@ import type { Grid } from "./window.js";
  *   reel in real spins).
  *
  * Multiplier: in free spins every win (lines and scatter) is multiplied.
+ *
+ * Sticky wilds (ADR-0060): in free spins a held cell shows the wild whatever
+ * its reel stopped on. The window, and therefore every win and the scatter
+ * count, is evaluated after the held wilds are placed.
  */
 
 export interface ScatterResult {
@@ -42,6 +46,8 @@ export interface SpinEvaluation {
 
 export interface SpinResult extends SpinEvaluation {
   readonly stops: readonly number[];
+  /** Cells held as wilds during this spin (sticky wilds); absent when none. */
+  readonly sticky?: readonly Position[];
 }
 
 export function evaluateScatter(model: Model, grid: Grid): ScatterResult {
@@ -82,7 +88,42 @@ export function evaluateGrid(model: Model, mode: GameMode, grid: Grid): SpinEval
   };
 }
 
-/** Evaluates the window produced by one stop per reel on the mode's reel set. */
-export function evaluateSpin(model: Model, mode: GameMode, stops: readonly number[]): SpinResult {
-  return { ...evaluateGrid(model, mode, windowAt(model, mode, stops)), stops: [...stops] };
+/**
+ * Evaluates the window produced by one stop per reel on the mode's reel set,
+ * with the wilds held at `sticky` placed over it (free spins only).
+ */
+export function evaluateSpin(
+  model: Model,
+  mode: GameMode,
+  stops: readonly number[],
+  sticky: readonly Position[] = [],
+): SpinResult {
+  const grid = windowAt(model, mode, stops);
+  if (sticky.length === 0) return { ...evaluateGrid(model, mode, grid), stops: [...stops] };
+  if (mode !== "free") throw new RangeError("Wilds are held only during free spins");
+  const held = grid.map((column) => [...column]);
+  for (const [reel, row] of sticky) {
+    const column = held[reel];
+    if (column === undefined || row < 0 || row >= model.rows || !Number.isInteger(row)) {
+      throw new RangeError(`Held wild at (${reel}, ${row}) is outside the window`);
+    }
+    column[row] = model.wild;
+  }
+  return {
+    ...evaluateGrid(model, mode, held),
+    stops: [...stops],
+    sticky: sticky.map(([reel, row]) => [reel, row] as const),
+  };
+}
+
+/** Cells of the window that show the wild, reel by reel, top row first. */
+export function wildPositions(model: Model, window: readonly (readonly SymbolId[])[]): Position[] {
+  const wild = model.symbols[model.wild]?.id;
+  const out: Position[] = [];
+  window.forEach((column, reel) => {
+    column.forEach((id, row) => {
+      if (id === wild) out.push([reel, row]);
+    });
+  });
+  return out;
 }

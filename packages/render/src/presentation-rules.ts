@@ -61,6 +61,8 @@ export function describeSpin(spin: SpinRecord, round: RoundView, config: GameCon
   const amount = credits(spin.win, config);
   parts.push(spin.winCoins > 0 ? `Spin win ${amount} credits.` : "No win.");
   if (round.feature !== null && spin.mode === "free") {
+    const held = round.feature.sticky?.length ?? 0;
+    if (held > 0) parts.push(`${held} ${held === 1 ? "wild" : "wilds"} held in place.`);
     parts.push(`${round.feature.remaining} free spins remaining.`);
   }
   return parts.join(" ");

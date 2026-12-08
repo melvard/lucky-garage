@@ -1,6 +1,7 @@
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
-import { CANONICAL_CONFIG, canonicalConfigJson } from "@lucky-garage/domain";
+import { CANONICAL_CONFIG, assertValidConfig, canonicalConfigJson } from "@lucky-garage/domain";
 import type { GameConfig, RoundView } from "@lucky-garage/domain";
+import { Xoshiro128StarStar, compileModel, playRound } from "@lucky-garage/math";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { IndexedDbStore, canonicalJson, configHash } from "../src/index.js";
@@ -651,5 +652,58 @@ describe("ledger invariant (property)", () => {
       ),
       { numRuns: 40, seed: 20261202 },
     );
+  });
+});
+
+describe("sticky wilds (ADR-0060)", () => {
+  const stickyConfig = (): GameConfig => {
+    const base = canonicalConfigJson() as GameConfig;
+    return {
+      ...base,
+      version: 3,
+      title: "Lucky Garage (sticky wilds)",
+      features: { freeSpins: { ...base.features.freeSpins, stickyWilds: true } },
+    };
+  };
+
+  it("holds landed wilds from spin to spin and matches the reference round", async () => {
+    const h = await harness({ entropy: scriptedEntropy(FEATURE_SEED) });
+    const saved = await h.call<"config.save">({ type: "config.save", config: stickyConfig() });
+    await h.call<"config.activate">({ type: "config.activate", hash: saved.summary.hash });
+    const { session } = await open(h);
+    const started = await h.call<"round.play">({
+      type: "round.play",
+      sessionId: session.id,
+      idempotencyKey: "key-0001",
+      coinValue: COIN,
+    });
+    expect(started.round.state).toBe("FEATURE_ACTIVE");
+    expect(started.round.feature?.sticky).toBeUndefined(); // base-game wilds are not held
+
+    const settled = await finishFeature(h, session.id, started.round);
+    const wild = CANONICAL_CONFIG.symbols.find((s) => s.kind === "wild")?.id;
+    const free = settled.spins.slice(1);
+    let held = new Set<string>();
+    for (const spin of free) {
+      // Each spin holds exactly the wilds visible after the spins before it.
+      expect(new Set((spin.sticky ?? []).map(([r, w]) => `${r}:${w}`))).toEqual(held);
+      for (const [reel, row] of spin.sticky ?? []) expect(spin.window[reel]?.[row]).toBe(wild);
+      spin.window.forEach((column, reel) => {
+        column.forEach((id, row) => {
+          if (id === wild) held = new Set([...held, `${reel}:${row}`]);
+        });
+      });
+    }
+    expect(new Set((settled.feature?.sticky ?? []).map(([r, w]) => `${r}:${w}`))).toEqual(held);
+    expect(held.size).toBeGreaterThan(0); // this round does exercise held wilds
+
+    // Stepping and persisting each spin reproduces the reference round exactly.
+    const reference = playRound(
+      compileModel(assertValidConfig(stickyConfig())),
+      new Xoshiro128StarStar(FEATURE_SEED),
+    );
+    expect(settled.winCoins).toBe(reference.totalWin);
+    const { entries, balance } = await ledger(h, session.id);
+    expectLedgerBalanced(entries, balance);
   });
 });

@@ -44,7 +44,7 @@ export function playRound(model: Model, rng: Rng): RoundOutcome {
   if (baseSpin.scatter.freeSpinsAwarded > 0) {
     feature = startFreeSpins(baseSpin.scatter.freeSpinsAwarded);
     while (feature.phase === "active") {
-      const spin = evaluateSpin(model, "free", drawStops(model, "free", rng));
+      const spin = evaluateSpin(model, "free", drawStops(model, "free", rng), feature.sticky);
       const step = applyFreeSpin(model, feature, spin);
       freeSpins.push({ spin, retrigger: step.retrigger, added: step.added });
       feature = step.state;

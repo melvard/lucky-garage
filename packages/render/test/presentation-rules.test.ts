@@ -71,6 +71,29 @@ describe("screen-reader descriptions", () => {
     expect(text).toContain("Spin win 1.50 credits.");
   });
 
+  it("says how many wilds a free spin leaves held (sticky wilds)", () => {
+    const feature = { awarded: 8, played: 3, remaining: 5, retriggers: 0, winCoins: 0 };
+    const free: SpinRecord = { ...spin, index: 3, mode: "free", multiplier: 2 };
+    const held = (sticky?: readonly (readonly [number, number])[]): string =>
+      describeSpin(
+        free,
+        {
+          ...round(30),
+          state: "FEATURE_ACTIVE",
+          feature: { ...feature, ...(sticky ? { sticky } : {}) },
+        },
+        CANONICAL_CONFIG,
+      );
+    expect(held([[2, 2]])).toContain("1 wild held in place. 5 free spins remaining.");
+    expect(
+      held([
+        [2, 2],
+        [0, 1],
+      ]),
+    ).toContain("2 wilds held in place.");
+    expect(held()).not.toContain("held");
+  });
+
   it("states a return below the bet as a return, not a win", () => {
     expect(describeRoundEnd(round(10), CANONICAL_CONFIG)).toBe(
       "Round over. 0.50 credits returned on a bet of 1.00.",

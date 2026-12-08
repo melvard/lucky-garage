@@ -2,7 +2,14 @@
  * @packageDocumentation
  * Exact and statistical analysis of the model (docs/MATHEMATICAL_MODEL.md §11).
  */
-export { buildTables, evaluateFast, lineWinOf, maxSpinWin } from "./tables.js";
+export {
+  buildTables,
+  cellBit,
+  evaluateFast,
+  evaluateFastHeld,
+  lineWinOf,
+  maxSpinWin,
+} from "./tables.js";
 export type { FastTables } from "./tables.js";
 export {
   classMoments,
@@ -37,3 +44,9 @@ export type { RtpBreakdown, RtpComponent } from "./breakdown.js";
 export { featureDistribution } from "./feature-distribution.js";
 export type { FeatureDistribution } from "./feature-distribution.js";
 export type { AnalyticRound } from "./analytic-round.js";
+export {
+  STICKY_ESTIMATE_DEFAULTS,
+  estimateStickyRound,
+  simulateStickyFeature,
+} from "./sticky-feature.js";
+export type { StickyEstimateOptions, StickyRoundEstimate } from "./sticky-feature.js";

@@ -29,6 +29,7 @@ export const STUDIO_CSS = `
 .lgs-gate small{font-size:12px}
 .lgs-message{min-height:1.5em;margin:8px 0}
 .lgs-message.lgs-success{color:var(--ok)} .lgs-message.lgs-error{color:var(--err)}
+.lgs-message.lgs-warning{border-left:4px solid var(--warn);padding:6px 10px;background:color-mix(in srgb,var(--warn) 12%,transparent)}
 .lgs-body{display:grid;grid-template-columns:11em minmax(0,1fr) 19em;gap:16px;align-items:start}
 @media (max-width:1100px){.lgs-body{grid-template-columns:1fr}.lgs-nav{flex-direction:row!important;flex-wrap:wrap}}
 .lgs-nav{display:flex;flex-direction:column;gap:4px;position:sticky;top:8px}

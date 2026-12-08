@@ -87,6 +87,14 @@ export function LabApp({
           {state.error}
         </p>
       )}
+      {state.snapshot?.config.features.freeSpins.stickyWilds === true && (
+        <p className="lgs-message lgs-warning" role="note">
+          <strong>Sticky wilds are on.</strong> The exact figures here treat free spins as
+          independent, which held wilds are not: base-game figures are exact, but every free-spins
+          and round figure from the exact run does not apply to this version. Use Monte Carlo (which
+          holds the wilds) for the round.
+        </p>
+      )}
       <div className="lgl-body" style={{ marginTop: 16 }}>
         <nav className="lgs-nav" aria-label="Laboratory sections">
           {TABS.map((t) => (

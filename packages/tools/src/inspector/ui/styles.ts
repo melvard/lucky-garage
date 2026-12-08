@@ -35,4 +35,12 @@ export const INSPECTOR_CSS = `
 .lgi-scenario small{color:var(--muted)}
 .lgi-scenario-head{display:flex;gap:8px;align-items:center}
 .lgi-scenario-head button{margin-left:auto}
+.lgi-stepper{margin:10px 0;display:flex;flex-direction:column;gap:6px}
+.lgi-frame{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px}
+.lgi-step-controls{display:flex;gap:6px;align-items:center}
+.lgi-step-controls input{flex:1;min-width:0}
+.lgi-step-label{margin:0;font-variant-numeric:tabular-nums}
+.lgi-calls{max-height:40vh;overflow:auto;border:1px solid var(--line);border-radius:6px;background:#fff}
+.lgi-calls tbody tr{cursor:pointer}
+.lgi-calls td,.lgi-calls th{text-align:left}
 `;

@@ -6,6 +6,24 @@
 export { GameView } from "./game-view.js";
 export type { MascotChoice } from "./mascot/types.js";
 export type { GameViewOptions } from "./game-view.js";
+export {
+  DRAW_CALL_WINDOW,
+  DrawCallMeter,
+  GL_DRAW_METHODS,
+  instrumentDrawCalls,
+  wrapMethods,
+} from "./render-stats.js";
+export type { RenderStats } from "./render-stats.js";
+export {
+  CAPTURE_PREVIEW_WIDTH,
+  blendName,
+  captureFrame,
+  changedRegion,
+  modeName,
+  primitiveCount,
+  whyNewCall,
+} from "./frame-capture.js";
+export type { CapturedCall, DrawState, FrameCapture, Region } from "./frame-capture.js";
 export { LOGICAL, cellCentre, computeLayout, orientationFor, toLogical } from "./layout.js";
 export type { Layout, Orientation, Rect } from "./layout.js";
 export {

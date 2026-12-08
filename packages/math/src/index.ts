@@ -17,7 +17,13 @@ export {
 export type { Grid } from "./window.js";
 export { evaluateLine, evaluateLines } from "./lines.js";
 export type { LineWin, Position } from "./lines.js";
-export { evaluateGrid, evaluateScatter, evaluateSpin, multiplierFor } from "./spin.js";
+export {
+  evaluateGrid,
+  evaluateScatter,
+  evaluateSpin,
+  multiplierFor,
+  wildPositions,
+} from "./spin.js";
 export type { ScatterResult, SpinEvaluation, SpinResult } from "./spin.js";
 export { FeatureStateError, applyFreeSpin, startFreeSpins } from "./feature.js";
 export type { FreeSpinStep, FreeSpinsPhase, FreeSpinsState, RetriggerOutcome } from "./feature.js";

@@ -27,6 +27,7 @@ export interface FastTables {
   readonly pays: Int32Array;
   readonly isRegular: Uint8Array;
   readonly wild: number;
+  readonly scatter: number;
   /** Scatter pay in coins (already × total bet) by scatter count, 0..reels. */
   readonly scatterCoins: Int32Array;
   readonly multiplier: number;
@@ -77,6 +78,7 @@ export function buildTables(model: Model, mode: GameMode): FastTables {
     pays,
     isRegular: Uint8Array.from(model.kinds, (k) => (k === 0 ? 1 : 0)),
     wild: model.wild,
+    scatter: model.scatter,
     scatterCoins,
     multiplier,
   };
@@ -127,6 +129,60 @@ export function evaluateFast(t: FastTables, stops: ArrayLike<number>, out: Int32
     (t.scatters[3]?.[stops[3] ?? 0] ?? 0) +
     (t.scatters[4]?.[stops[4] ?? 0] ?? 0);
   out[0] = scatterCount;
+  total += t.scatterCoins[Math.min(scatterCount, reels)] ?? 0;
+  return total * t.multiplier;
+}
+
+/**
+ * Bit of a window cell in a held-wild mask: `1 << (reel * rows + row)`.
+ * Five reels of three rows fit in 15 bits.
+ */
+export const cellBit = (rows: number, reel: number, row: number): number =>
+  1 << (reel * rows + row);
+
+/**
+ * `evaluateFast` with the wilds of `held` placed over the window (sticky
+ * wilds, ADR-0060). Writes the scatter count into `out[0]` and the mask of
+ * every cell showing a wild afterwards (held or landed) into `out[1]`.
+ * `cells` is scratch space of at least reels × rows entries.
+ */
+export function evaluateFastHeld(
+  t: FastTables,
+  stops: ArrayLike<number>,
+  held: number,
+  out: Int32Array,
+  cells: Uint8Array,
+): number {
+  const { reels, rows, windows, lineRows, pays, isRegular, wild, scatter } = t;
+  const stride = reels + 1;
+  let scatterCount = 0;
+  let wilds = 0;
+  for (let reel = 0, i = 0; reel < reels; reel += 1) {
+    const w = windows[reel] as Uint8Array;
+    const b = (stops[reel] ?? 0) * rows;
+    for (let row = 0; row < rows; row += 1, i += 1) {
+      const symbol = (held >> i) & 1 ? wild : (w[b + row] as number);
+      cells[i] = symbol;
+      if (symbol === wild) wilds |= 1 << i;
+      else if (symbol === scatter) scatterCount += 1;
+    }
+  }
+  let total = 0;
+  for (let l = 0, o = 0; l < t.lineCount; l += 1, o += reels) {
+    total += lineWinOf(
+      cells[lineRows[o] as number] as number,
+      cells[rows + (lineRows[o + 1] as number)] as number,
+      cells[2 * rows + (lineRows[o + 2] as number)] as number,
+      cells[3 * rows + (lineRows[o + 3] as number)] as number,
+      cells[4 * rows + (lineRows[o + 4] as number)] as number,
+      wild,
+      isRegular,
+      pays,
+      stride,
+    );
+  }
+  out[0] = scatterCount;
+  out[1] = wilds;
   total += t.scatterCoins[Math.min(scatterCount, reels)] ?? 0;
   return total * t.multiplier;
 }

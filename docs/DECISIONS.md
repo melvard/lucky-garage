@@ -712,3 +712,60 @@ Format: each ADR states context, decision, consequences. Status is one of Accept
 - Rive runs its own animation loop, so Sparky's timing is not driven by the game ticker. This is cosmetic: which reaction plays is still decided only by `presentRoundEnd` and the feature banners. The texture is re-uploaded every frame (720 × 960).
 - The fair-presentation rules are unchanged and also hold in the file: one spin pose for every spin, no reaction to a loss, reactions only after the reels stop, and with reduced motion a still pose and no reactions.
 - The Rive editor document is the source; the `.riv` must be re-exported after edits. `test/mascot.test.ts` checks that the file contains the names the game drives.
+
+---
+
+## ADR-0060 — Optional sticky wilds in free spins, with an estimated RTP
+
+**Status:** Accepted (2026-12-03)
+
+**Problem.** The owner wants wilds that stay in place during free spins as a studio option. Every exact figure in the project (the studio report, the laboratory's enumeration, `test:exact`) relies on free spins being independent, identically distributed spins. Held wilds break that: each free spin depends on which cells the earlier ones filled.
+
+**Alternatives.** (a) Exact analysis over held-wild layouts: 2^15 layouts, each needing its own enumeration of 33.5 million windows. Far too slow for the studio. (b) A simpler rule that stays exact, such as a wild locking its whole reel (2^5 layouts). (c) **Cell-by-cell sticky wilds, with the feature estimated by simulation and labelled as an estimate.**
+
+**Decision.** (c), off by default. `features.freeSpins.stickyWilds` is optional in the schema, so absent means off and earlier configurations keep their hash (canonical v1 is unchanged). Every wild visible after a free spin joins the feature state's `sticky` set, which only grows; the next spin is evaluated with the wild placed on those cells (`evaluateSpin(…, sticky)`). Base-game wilds are not held. The service persists the set in `FeatureView.sticky` and each free spin's held cells in `SpinRecord.sticky`, so a resumed feature continues exactly. The studio report keeps the base game exact and estimates the feature (`estimateStickyRound`: fixed seed, stratified by award, 95% confidence interval); the laboratory warns that its exact feature figures do not apply, and its Monte Carlo holds the wilds.
+
+**Consequences.**
+
+- A sticky version has no exact RTP and cannot be held to the exact-RTP gate; the canonical configuration is unaffected.
+- Presentation follows the fairness rules: a held wild is drawn on a still tile over its cell from the start of the spin it applies to, and newly landed wilds join the held set only after the reels stop. Screen readers hear how many wilds are held.
+- On the canonical free reels the option raises RTP to roughly 790%, which the studio flags (RTP above 100%). Using it in earnest needs wild-light free reels.
+- The estimator is checked against the exact model: with nothing held it reproduces the canonical RTP within its confidence interval. A property test checks that the fast held-wild evaluator matches `evaluateSpin`, and a service test checks that a stepped, persisted feature matches the reference round.
+
+---
+
+## ADR-0061 — The inspector shows WebGL draw calls per frame
+
+**Status:** Accepted (2026-12-07)
+
+**Problem.** The owner wants the inspector to show draw calls, the usual first measure of renderer cost. Pixi 8 does not report them, and the inspector may not import `render` (ADR-0051): it observes the game through the trace and the platform's game host.
+
+**Alternatives.** (a) A browser extension or Spector.js: not offline, not in the page. (b) Pixi internals (batcher counters): private API that changes between versions. (c) **Wrap the WebGL context's draw methods and count them per frame.**
+
+**Decision.** (c). `render/src/render-stats.ts` wraps `drawArrays`, `drawElements` and their instanced forms as own properties of the game's context, and a ticker listener at `UPDATE_PRIORITY.UTILITY` (after Pixi renders at `LOW`) closes each frame. `DrawCallMeter` keeps the last 1,000 frames and reports them with the last frame, the mean and the peak; the panel graphs them (frames ago against draw calls, with a crosshair tooltip and a table view counting frames per draw-call count). `GameView` measures only when `measureDrawCalls` is set, which `createGame` does in educational mode; the embeddable demo is not instrumented. The figures reach the inspector through `GameDebug.renderStats()`, the platform's `GameHost` and an optional `InspectorTarget.renderStats()`, typed by shape in `tools` so the boundary is unchanged. The Performance panel polls it twice a second.
+
+**Consequences.**
+
+- Only WebGL is measured; with another renderer the panel says "not measured". The game asks Pixi for WebGL.
+- Sparky (Rive) draws on its own 2D canvas; WebGL sees it as one textured sprite, so his cost is not in the count. Textures Pixi renders outside a frame (fallback symbol tiles) count towards the next frame.
+- The wrappers cost one function call per draw call and are removed when the view is destroyed.
+
+---
+
+## ADR-0062 — A step-through draw-call debugger in the inspector
+
+**Status:** Accepted (2026-12-07)
+
+**Problem.** Counting draw calls (ADR-0061) shows how many there are, not which ones or why. The owner wants to see each draw call of a frame and watch the frame being built. External WebGL debuggers (Spector.js, browser extensions) are third-party downloads and not part of the offline build.
+
+**Alternatives.** (a) Spector.js. (b) A list of calls only. (c) **A list of calls plus a preview of the screen after each, recorded by the game itself.**
+
+**Decision.** (c). `render/src/frame-capture.ts` renders one frame on request (`app.render()`, outside the ticker) with `drawArrays`, `drawElements`, their instanced forms and `clear` wrapped. Before each call it records the shader program, the textures bound to the program's samplers, the blend mode (named as Pixi's modes), the framebuffer (screen or offscreen), and whether a stencil or scissor mask is active. After each call that reaches the screen it copies the canvas into a preview at most 480 px wide and outlines the pixels that changed. Each draw also says why it could not join the previous one: render target, shader, textures, blend or mask changed, or none of these (the batch was full, or the geometry or uniforms changed). Wrappers are stacked and restored exactly, so the draw-call counter survives a capture, and the capture's own render is not counted as a game frame. The inspector's "Draw calls" tab captures, steps through the calls with a slider, and lists them; the capture reaches it through `GameDebug.captureFrame()`, the platform's `GameHost` and an optional `InspectorTarget.captureFrame()`, typed by shape in `tools`.
+
+**Consequences.**
+
+- Educational mode only; the embeddable demo exposes no debug handle.
+- A capture takes one slow frame (typically 100–200 ms: state queries and a canvas copy per call). The game may visibly hitch once.
+- Shader and texture ids are numbered within one capture. Pixi's batch shader has up to 16 texture slots, and slots a call does not use still hold earlier textures, so "textures bound" can list more than the call samples and can report a texture change that did not matter.
+- Sparky is drawn by Rive on its own 2D canvas; in the capture he is one textured quad.
+- Offscreen draws (filters, render textures) leave the screen preview unchanged until the result is drawn to the screen.

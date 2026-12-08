@@ -1,5 +1,5 @@
 import { createGame } from "@lucky-garage/embed";
-import type { GameHandle, TraceEntry } from "@lucky-garage/embed";
+import type { FrameCapture, GameHandle, RenderStats, TraceEntry } from "@lucky-garage/embed";
 import type { InspectorService, InspectorTarget } from "@lucky-garage/tools";
 
 type ControllerSnapshot = GameHandle["snapshot"];
@@ -93,6 +93,14 @@ export class GameHost implements InspectorTarget {
 
   spin(): Promise<boolean> {
     return this.game.spin();
+  }
+
+  renderStats(): RenderStats | null {
+    return this.game.debug?.renderStats() ?? null;
+  }
+
+  captureFrame(): FrameCapture | null {
+    return this.game.debug?.captureFrame() ?? null;
   }
 
   duplicateNextRequest(): void {

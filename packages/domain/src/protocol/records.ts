@@ -90,6 +90,8 @@ export interface SpinRecord {
   /** Free spins only: retrigger outcome and spins added. */
   readonly retrigger: "none" | "applied" | "capped";
   readonly added: number;
+  /** Sticky wilds (ADR-0060): cells held as wilds during this spin; absent when none. */
+  readonly sticky?: readonly Position[];
 }
 
 export interface FeatureView {
@@ -98,6 +100,12 @@ export interface FeatureView {
   readonly remaining: number;
   readonly retriggers: number;
   readonly winCoins: number;
+  /**
+   * Sticky wilds (ADR-0060): cells held as wilds for the next free spin.
+   * Absent when the configuration does not hold wilds (and in rounds stored
+   * before the option existed).
+   */
+  readonly sticky?: readonly Position[];
 }
 
 /** A round as seen by clients and tools. The RNG state stays inside the service. */

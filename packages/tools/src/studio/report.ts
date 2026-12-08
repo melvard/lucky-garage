@@ -1,4 +1,10 @@
-import { analyticRound, compileModel, toFractionString, toNumber } from "@lucky-garage/math";
+import {
+  analyticRound,
+  compileModel,
+  estimateStickyRound,
+  toFractionString,
+  toNumber,
+} from "@lucky-garage/math";
 import type { ValidatedConfig } from "@lucky-garage/domain";
 
 /**
@@ -7,10 +13,21 @@ import type { ValidatedConfig } from "@lucky-garage/domain";
  * length: base and free spins analytically, the feature through its Markov
  * chain (`analyticRound`). Variance, hit frequency and the full distribution
  * need enumeration and live in the laboratory.
+ *
+ * With sticky wilds (ADR-0060) free spins are not independent, so the feature
+ * is estimated by simulation (`estimateStickyRound`, fixed seed): the base
+ * game stays exact, the RTP gets a 95% confidence interval and no exact value.
  */
 export interface StudioReport {
   readonly totalBetCoins: number;
-  readonly rtp: { readonly exact: string; readonly value: number };
+  /** `exact` is null when the RTP is estimated (sticky wilds). */
+  readonly rtp: { readonly exact: string | null; readonly value: number };
+  /** Present when the feature is estimated by simulation (sticky wilds). */
+  readonly estimate?: {
+    readonly ci95: readonly [number, number];
+    readonly features: number;
+    readonly seed: number;
+  };
   readonly rtpBase: number;
   readonly rtpFeature: number;
   /** 1 / P(trigger): on average one feature every this many base spins (null: unreachable). */
@@ -24,7 +41,22 @@ export function studioReport(
   now: () => number = () => performance.now(),
 ): StudioReport {
   const start = now();
-  const r = analyticRound(compileModel(config));
+  const model = compileModel(config);
+  if (model.freeSpins.stickyWilds) {
+    const e = estimateStickyRound(model);
+    const p = toNumber(e.triggerProbability);
+    return {
+      totalBetCoins: e.totalBet,
+      rtp: { exact: null, value: e.rtp },
+      estimate: { ci95: e.ci95, features: e.features, seed: e.seed },
+      rtpBase: toNumber(e.rtpBase),
+      rtpFeature: e.rtpFeature,
+      triggerEvery: p > 0 ? 1 / p : null,
+      freeSpinsPerTrigger: e.expectedFreeSpinsPerTrigger,
+      computeMs: now() - start,
+    };
+  }
+  const r = analyticRound(model);
   const p = toNumber(r.triggerProbability);
   return {
     totalBetCoins: r.totalBet,

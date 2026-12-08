@@ -105,3 +105,37 @@ Allowed dependencies between packages are defined once in [`tooling/architecture
 ## Responsible design
 
 This is an educational demonstration. Outcomes come only from a documented, fixed probability model; there is no adaptive or player-specific outcome logic, no near-miss engineering and no engagement optimisation. The local service demonstrates architectural boundaries but does not provide the security guarantees of a real remote server.
+
+## How this was built
+
+I designed and directed Lucky Garage. Most of the code and documentation was written by Claude (Anthropic's AI assistant, through Claude Code), working from my instructions.
+
+**What I did**
+
+- Chose the concept, scope and feature list, and decided what to build next.
+- Set the non-negotiable rules the code had to follow:
+  - fictional credits only;
+  - no network calls;
+  - no anticipation, loss reactions or near-miss effects.
+- Made the design decisions recorded in [docs/DECISIONS.md](docs/DECISIONS.md), choosing between the options proposed to me.
+- Designed Sparky, the mascot, and drew his concept sheet.
+- Reviewed the running game, asked for changes, and accepted or rejected the results.
+
+**What AI did**
+
+- **Claude:**
+  - wrote most of the TypeScript, the tests and the docs;
+  - wrote the SVG art sources for the symbols, backgrounds and the original mascot Sprocket;
+  - wrote the in-house animation rig.
+- **Google Gemini:** generated Sparky's production parts from my concept sheet (see [ATTRIBUTION.md](ATTRIBUTION.md)).
+
+**How the work was kept honest**
+
+AI-written code is only as trustworthy as its checks, so every change has to pass `pnpm verify`:
+
+- formatting, lint and strict type checks;
+- architecture-boundary tests;
+- about 780 unit tests;
+- an exact RTP calculation, which must match the documented 96.17%.
+
+Each significant decision has an ADR explaining what was chosen and why.

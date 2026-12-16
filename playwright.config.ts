@@ -13,7 +13,7 @@ export default defineConfig({
   retries: process.env["CI"] ? 1 : 0,
   // One test at a time on CI: the shared 4-core runner draws WebGL in software, and parallel browsers
   // starve the main thread that the responsiveness test measures.
-  workers: process.env["CI"] ? 1 : undefined,
+  ...(process.env["CI"] ? { workers: 1 } : {}),
   reporter: process.env["CI"] ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: `http://localhost:${PORT}`,

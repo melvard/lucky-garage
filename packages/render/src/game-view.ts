@@ -184,6 +184,8 @@ export class GameView implements Presenter {
   private lineProgress = 1;
   private bannerVisible = false;
   private destroyed = false;
+  /** Set by pause(); a mascot that arrives later (Sparky loads asynchronously) starts paused too. */
+  private paused = false;
   private turbo = false;
   private spinning = false;
   /** Animation clock (ms), advanced with the timeline. */
@@ -476,11 +478,13 @@ export class GameView implements Presenter {
   }
 
   pause(): void {
+    this.paused = true;
     this.app.ticker.stop();
     this.mascot.pause();
   }
 
   resume(): void {
+    this.paused = false;
     this.app.ticker.start();
     this.mascot.resume();
   }
@@ -862,6 +866,9 @@ export class GameView implements Presenter {
   private replaceMascot(next: MascotView): void {
     const previous = this.mascot;
     this.mascot = next;
+    // Rive starts rendering on load; keep it still while the game is paused
+    // (for example when the page opens on the platform's Lab or Studio).
+    if (this.paused) next.pause();
     next.setBase(this.mascotBase);
     // Take the previous mascot's place in the current scene, if one is shown.
     const parent = previous.root.parent;

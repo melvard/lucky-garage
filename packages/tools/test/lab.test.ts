@@ -178,6 +178,22 @@ describe("laboratory model (toy configuration)", () => {
     b.dispose();
   }, 30_000); // CPU-bound: about 2 s alone, slower while the whole suite runs in parallel
 
+  it("Monte Carlo publishes progress in batches, not once per stream", async () => {
+    const m = await lab(toyConfig(), 4);
+    let notifications = 0;
+    const unsubscribe = m.subscribe(() => {
+      notifications += 1;
+    });
+    await m.runMonteCarlo(40_000);
+    unsubscribe();
+    expect(m.state.monteCarlo.status).toBe("done");
+    expect(m.state.monteCarlo.streamsDone).toBe(MC_STREAMS);
+    // Start, at most one update per 50 ms window, and the final state.
+    expect(notifications).toBeGreaterThanOrEqual(2);
+    expect(notifications).toBeLessThan(MC_STREAMS);
+    m.dispose();
+  }, 30_000);
+
   it("cancels runs, and selecting a version cancels everything", async () => {
     const m = await lab(toyConfig());
     const running = m.runMonteCarlo(4_000_000);

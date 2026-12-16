@@ -95,6 +95,9 @@ export interface LabModelOptions {
   readonly now?: () => number;
 }
 
+/** While a Monte Carlo run streams results, the view is updated at most this often (ms). */
+const PROGRESS_INTERVAL_MS = 50;
+
 const IDLE_ANALYTIC: AnalyticState = { status: "idle", result: null, error: null };
 const IDLE_EXACT: ExactState = {
   status: "idle",
@@ -294,6 +297,27 @@ export class LabModel {
     this.set({
       monteCarlo: { ...IDLE_MC, status: "running", rounds, streams: tasks.length },
     });
+    // Merging a stream is cheap; re-rendering the view is not. Streams finish
+    // in bursts (one per worker), so progress is published at most every
+    // PROGRESS_INTERVAL_MS instead of once per stream, keeping the main thread
+    // free between messages.
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const progress = () => ({
+      streamsDone: tracker.streamsMerged,
+      elapsedMs: this.now() - started,
+      points: [...tracker.points],
+      summary: tracker.summary(),
+      accumulator: tracker.accumulator,
+    });
+    const publish = (): void => {
+      timer = null;
+      if (gen !== this.generation || this.current.monteCarlo.status !== "running") return;
+      this.set({ monteCarlo: { ...this.current.monteCarlo, ...progress() } });
+    };
+    const stopPublishing = (): void => {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+    };
     const run = runPool({
       createWorker: this.options.createWorker,
       size: this.options.poolSize,
@@ -302,30 +326,23 @@ export class LabModel {
       onResult: (r) => {
         if (r.kind !== "simulate") return;
         tracker.add(r);
-        this.set({
-          monteCarlo: {
-            ...this.current.monteCarlo,
-            streamsDone: tracker.streamsMerged,
-            elapsedMs: this.now() - started,
-            points: [...tracker.points],
-            summary: tracker.summary(),
-            accumulator: tracker.accumulator,
-          },
-        });
+        timer ??= setTimeout(publish, PROGRESS_INTERVAL_MS);
       },
     });
     this.runs.monteCarlo = run;
     try {
       await run.done;
+      stopPublishing();
       if (gen === this.generation)
         this.set({
           monteCarlo: {
             ...this.current.monteCarlo,
+            ...progress(),
             status: "done",
-            elapsedMs: this.now() - started,
           },
         });
     } catch (error) {
+      stopPublishing();
       if (gen === this.generation)
         this.set({ monteCarlo: this.failed(this.current.monteCarlo, error) });
     }

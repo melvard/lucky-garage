@@ -45,9 +45,42 @@ test("exact run equals the committed report and exports it", async ({ page }) =>
 test("Monte Carlo keeps the main thread responsive", async ({ page }) => {
   await page.getByRole("button", { name: "Monte Carlo" }).click();
   await page.getByRole("button", { name: "10⁷" }).click();
+  // Responsiveness is measured as main-thread work: the browser reports every
+  // task that blocks the page for 50 ms or more ("long tasks"). A timer's
+  // delay is recorded too, but only reported: on a small CI runner the Lab's
+  // workers take most of the CPU, so a timer can wait for a core while the
+  // main thread itself is idle.
   await page.evaluate(() => {
-    const w = window as unknown as { maxLag: number };
+    const w = window as unknown as { longest: number; maxLag: number; lastLongTask: number };
+    w.longest = 0;
     w.maxLag = 0;
+    w.lastLongTask = performance.now();
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        w.longest = Math.max(w.longest, entry.duration);
+        w.lastLongTask = Math.max(w.lastLongTask, entry.startTime + entry.duration);
+      }
+    }).observe({ type: "longtask", buffered: true });
+  });
+  // The page also starts the game behind the Lab: Sparky's Rive file is
+  // downloaded, parsed and drawn once, which is page-load work, not Monte
+  // Carlo work. Wait until the file has arrived and the page has then been
+  // quiet for a second (no long task).
+  await page.waitForFunction(
+    () => {
+      const riv = performance
+        .getEntriesByType("resource")
+        .find((entry) => entry.name.endsWith(".riv")) as PerformanceResourceTiming | undefined;
+      if (riv === undefined || riv.responseEnd === 0) return false;
+      const { lastLongTask } = window as unknown as { lastLongTask: number };
+      return performance.now() - Math.max(lastLongTask, riv.responseEnd) > 1000;
+    },
+    undefined,
+    { timeout: 30_000, polling: 100 },
+  );
+  await page.evaluate(() => {
+    const w = window as unknown as { longest: number; maxLag: number };
+    w.longest = 0;
     let last = performance.now();
     setInterval(() => {
       const now = performance.now();
@@ -57,7 +90,14 @@ test("Monte Carlo keeps the main thread responsive", async ({ page }) => {
   });
   await page.getByRole("button", { name: "Run 10,000,000 rounds" }).click();
   await expect(page.getByText(/^Done: 10,000,000 rounds/)).toBeVisible({ timeout: 120_000 });
-  const maxLag = await page.evaluate(() => (window as unknown as { maxLag: number }).maxLag);
-  expect(maxLag).toBeLessThan(100);
+  const { longest, maxLag } = await page.evaluate(() => {
+    const w = window as unknown as { longest: number; maxLag: number };
+    return { longest: w.longest, maxLag: w.maxLag };
+  });
+  test.info().annotations.push({
+    type: "main thread",
+    description: `longest task ${Math.round(longest)} ms, largest timer delay ${Math.round(maxLag)} ms`,
+  });
+  expect(longest).toBeLessThan(100);
   await expect(page.getByText(/^z = /)).toBeVisible();
 });

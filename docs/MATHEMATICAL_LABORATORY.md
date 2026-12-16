@@ -21,7 +21,7 @@ Selecting a version cancels any running work and starts the **analytic pass** in
 
 The **exact run** splits the base and free stop spaces into ranges (`enumerationTasks`) and enumerates them on the pool. The page merges the per-range win histograms (`HistogramMerger`) and sends them to one worker that computes the exact round statistics (`exactStatistics`). On an 8-core machine with 7 workers the default configuration takes about 5 s (17 s single-threaded). The overview then checks that the enumeration RTP equals the analytic RTP as rationals.
 
-**Monte Carlo** plays complete rounds in 40 independent Xoshiro128\*\* streams with seeds 1000–1039, each of ⌈rounds / 40⌉ rounds. Results are merged in seed order, whatever order the workers finish in, so the convergence curve and the final estimate do not depend on the pool size or on timing (ADR-0048). With 10⁸ rounds this is exactly the committed report's simulation.
+**Monte Carlo** plays complete rounds in 40 independent Xoshiro128\*\* streams with seeds 1000–1039, each of ⌈rounds / 40⌉ rounds. Results are merged in seed order, whatever order the workers finish in, so the convergence curve and the final estimate do not depend on the pool size or on timing (ADR-0048). With 10⁸ rounds this is exactly the committed report's simulation. Each finished stream is merged at once, but the view is redrawn at most every 50 ms (and once more at the end with the exact final figures), because streams finish in bursts and one re-render per stream kept the main thread busy.
 
 Measured on the canonical configuration in the platform page (dev and production builds, 8 cores, pool of 7):
 

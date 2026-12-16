@@ -27,7 +27,7 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test:coverage
+      - run: pnpm test:ci
 
   exact:
     name: Exact mathematical report
@@ -42,6 +42,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:exact
+      - run: pnpm test:golden
 
   e2e:
     name: End-to-end (offline guard)

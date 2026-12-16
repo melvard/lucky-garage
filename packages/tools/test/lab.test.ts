@@ -1,12 +1,9 @@
 /**
  * Laboratory engine: worker pool (in-process workers here), exact run,
  * Monte Carlo convergence, cancellation and report export. The golden test
- * checks the M8 criterion: the laboratory's exact figures equal the committed
- * M2 report (docs/reports/lucky-garage.canonical-v1.json) exactly.
+ * (the full canonical enumeration) is in lab.golden.test.ts.
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { CANONICAL_CONFIG, canonicalConfigJson } from "@lucky-garage/domain";
+import { CANONICAL_CONFIG } from "@lucky-garage/domain";
 import type { ConfigSnapshot, ConfigVersionSummary, GameConfig } from "@lucky-garage/domain";
 import {
   ROUND_WIN_BUCKETS,
@@ -19,7 +16,6 @@ import {
   mergeAccumulators,
   monteCarloTables,
   simulateRounds,
-  toNumber,
 } from "@lucky-garage/math";
 import { describe, expect, it } from "vitest";
 import {
@@ -31,11 +27,6 @@ import {
   runPool,
 } from "../src/index.js";
 import type { LabService } from "../src/index.js";
-
-const reportPath = join(
-  import.meta.dirname,
-  "../../../docs/reports/lucky-garage.canonical-v1.json",
-);
 
 /** A small valid configuration (short strips) so exhaustive runs take milliseconds. */
 function toyConfig(): GameConfig {
@@ -215,35 +206,6 @@ describe("laboratory model (toy configuration)", () => {
     expect(m.zScore()).not.toBeNull();
     m.dispose();
   }, 30_000);
-});
-
-describe("golden: laboratory exact figures equal the committed M2 report", () => {
-  it("matches every exact section of docs/reports/lucky-garage.canonical-v1.json", async () => {
-    const committed = JSON.parse(readFileSync(reportPath, "utf8")) as Record<string, unknown>;
-    const m = await lab(canonicalConfigJson(), 4);
-    await m.runExact();
-    expect(m.state.exact.status).toBe("done");
-    const out = await m.report();
-    expect(out).not.toBeNull();
-    const report = JSON.parse(out?.json ?? "{}") as Record<string, unknown>;
-    for (const key of [
-      "schema",
-      "config",
-      "units",
-      "base",
-      "free",
-      "feature",
-      "round",
-      "crossChecks",
-    ]) {
-      expect(report[key], key).toEqual(committed[key]);
-    }
-    expect(toNumber(m.state.exact.stats?.round.rtp ?? { num: 0n, den: 1n })).toBeCloseTo(
-      0.961684,
-      6,
-    );
-    m.dispose();
-  }, 300_000);
 });
 
 describe("convergence tracker", () => {

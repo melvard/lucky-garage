@@ -43,6 +43,9 @@ test("exact run equals the committed report and exports it", async ({ page }) =>
 });
 
 test("Monte Carlo keeps the main thread responsive", async ({ page }) => {
+  // Ten million simulated rounds on every push is too much CI compute for what
+  // it checks; this runs locally (pnpm test:e2e) and is skipped on CI.
+  test.skip(Boolean(process.env["CI"]), "heavy: run locally");
   await page.getByRole("button", { name: "Monte Carlo" }).click();
   await page.getByRole("button", { name: "10⁷" }).click();
   // Responsiveness is measured as main-thread work: the browser reports every

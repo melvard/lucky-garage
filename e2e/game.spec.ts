@@ -64,10 +64,20 @@ test("plays a round offline through the keyboard-accessible controls", async ({
 });
 
 test("recovers an interrupted round after a page refresh", async ({ page }) => {
+  // Freeze the presentation first, so the round cannot finish (and be
+  // acknowledged) before the reload: with reduced motion it takes about a
+  // second. The spin request still reaches the service and settles.
+  await page.evaluate(async () => {
+    const el = document.querySelector("lucky-garage-game") as HTMLElement & {
+      ready: Promise<{ pause(): void } | null>;
+    };
+    (await el.ready)?.pause();
+  });
   // The accessible Spin button is visually hidden under the canvas, so it is pressed, not clicked.
   await spinButton(page).press("Enter");
   await expect.poll(async () => (await gameSnapshot(page)).roundId).not.toBeNull();
-  const { roundId } = await gameSnapshot(page);
+  const { roundId, roundState } = await gameSnapshot(page);
+  expect(roundState).toBe("SETTLED"); // not yet acknowledged (CLOSED)
   await page.reload(); // mid-presentation: the round is settled but not acknowledged
   await expect.poll(async () => (await gameSnapshot(page)).state, { timeout: 15_000 }).toBe("IDLE");
   const after = await gameSnapshot(page);

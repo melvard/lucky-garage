@@ -64,7 +64,8 @@ test("plays a round offline through the keyboard-accessible controls", async ({
 });
 
 test("recovers an interrupted round after a page refresh", async ({ page }) => {
-  await spinButton(page).click();
+  // The accessible Spin button is visually hidden under the canvas, so it is pressed, not clicked.
+  await spinButton(page).press("Enter");
   await expect.poll(async () => (await gameSnapshot(page)).roundId).not.toBeNull();
   const { roundId } = await gameSnapshot(page);
   await page.reload(); // mid-presentation: the round is settled but not acknowledged
@@ -97,8 +98,8 @@ test.describe("narrow portrait screen", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       360,
     );
-    // Tap the Pixi spin button: centred horizontally in the lower part of the portrait HUD.
-    await spinButton(page).click();
+    // Spin through the accessible button (visually hidden under the canvas, so pressed, not clicked).
+    await spinButton(page).press("Enter");
     await expect
       .poll(async () => (await gameSnapshot(page)).roundState, { timeout: 30_000 })
       .toBe("CLOSED");

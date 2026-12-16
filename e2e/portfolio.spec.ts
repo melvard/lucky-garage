@@ -65,15 +65,22 @@ test("50 mount/destroy cycles leave no WebGL context, worker or heap growth", as
     const memory = performance as Performance & {
       measureUserAgentSpecificMemory?: () => Promise<{ bytes: number }>;
     };
+    // Chrome may refuse the measurement even when cross-origin isolated (e.g. headless on Linux CI):
+    // then the heap check is skipped, as it is without isolation.
+    const measure = async (): Promise<number | null> => {
+      try {
+        return (await memory.measureUserAgentSpecificMemory?.())?.bytes ?? null;
+      } catch {
+        return null;
+      }
+    };
     const sample = async () => {
       await new Promise((r) => setTimeout(r, 500));
       return {
         liveGL: contexts.filter((c) => !c.isContextLost()).length,
         liveWorkers,
         nodes: document.getElementsByTagName("*").length,
-        bytes: crossOriginIsolated
-          ? ((await memory.measureUserAgentSpecificMemory?.())?.bytes ?? null)
-          : null,
+        bytes: crossOriginIsolated ? await measure() : null,
       };
     };
     const frame = document.getElementById("wc-frame");

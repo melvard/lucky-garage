@@ -11,6 +11,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env["CI"]),
   retries: process.env["CI"] ? 1 : 0,
+  // One test at a time on CI: the shared 4-core runner draws WebGL in software, and parallel browsers
+  // starve the main thread that the responsiveness test measures.
+  workers: process.env["CI"] ? 1 : undefined,
   reporter: process.env["CI"] ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: `http://localhost:${PORT}`,

@@ -408,7 +408,20 @@ export function RoundsPanel({ model, state }: Props) {
                       {short(r.id)}
                     </button>
                   </th>
-                  <td>{r.state}</td>
+                  <td>
+                    {r.state}
+                    {r.forced === "scatter" && (
+                      <>
+                        {" "}
+                        <span
+                          className="lgs-badge lgs-warn"
+                          title="Testing aid: the seed was picked so this spin triggers free spins"
+                        >
+                          forced scatter
+                        </span>
+                      </>
+                    )}
+                  </td>
                   <td>{credits(r.stake, d)}</td>
                   <td>{credits(r.win, d)}</td>
                   <td>{clock(r.createdAt)}</td>

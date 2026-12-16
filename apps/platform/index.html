@@ -128,6 +128,128 @@
       #lab {
         overflow: auto;
       }
+      /* Testing aid (debug.forceScatter): floats over the game, platform only. */
+      #play {
+        position: relative;
+      }
+      .try-scatter {
+        position: absolute;
+        top: 14px;
+        left: 14px;
+        z-index: 2;
+        display: grid;
+        justify-items: start;
+        gap: 2px;
+        padding: 12px 26px 12px 22px;
+        border: 3px solid #1d1a16;
+        border-radius: 999px;
+        background:
+          linear-gradient(
+              120deg,
+              transparent 30%,
+              rgb(255 255 255 / 0.55) 45%,
+              transparent 60%
+            ) -160%
+            0 / 250% 100% no-repeat,
+          linear-gradient(180deg, #ffd84a 0%, #f1a90f 55%, #d9790b 100%);
+        box-shadow:
+          0 5px 0 #1d1a16,
+          0 10px 24px rgb(241 196 15 / 0.45);
+        color: #1d1a16;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+        animation: try-scatter-shine 3.2s ease-in-out infinite;
+        transition:
+          transform 0.12s ease,
+          box-shadow 0.12s ease,
+          filter 0.12s ease;
+      }
+      .try-scatter-title {
+        font-size: 22px;
+        font-weight: 900;
+        letter-spacing: 0.06em;
+        line-height: 1;
+        text-transform: uppercase;
+        text-shadow: 0 1px 0 rgb(255 255 255 / 0.6);
+      }
+      .try-scatter-title::before {
+        content: "★ ";
+        color: #c8402e;
+      }
+      .try-scatter-note {
+        font-size: 11px;
+        font-weight: 600;
+        opacity: 0.8;
+      }
+      .try-scatter:hover:not(:disabled) {
+        transform: translateY(-2px) scale(1.03);
+        box-shadow:
+          0 7px 0 #1d1a16,
+          0 14px 30px rgb(241 196 15 / 0.6);
+      }
+      .try-scatter:active:not(:disabled) {
+        transform: translateY(4px);
+        box-shadow:
+          0 1px 0 #1d1a16,
+          0 4px 12px rgb(241 196 15 / 0.4);
+      }
+      .try-scatter:focus-visible {
+        outline: 3px solid #fbf4e4;
+        outline-offset: 4px;
+      }
+      .try-scatter:disabled {
+        cursor: default;
+        filter: grayscale(0.85) brightness(0.8);
+        animation: none;
+      }
+      @keyframes try-scatter-shine {
+        0%,
+        55% {
+          background-position:
+            -160% 0,
+            0 0;
+        }
+        100% {
+          background-position:
+            260% 0,
+            0 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .try-scatter {
+          animation: none;
+          transition: none;
+        }
+      }
+      /* Narrow game (inspector open, or a small screen): a compact pill
+         that keeps clear of the game's logo. */
+      #play:has(#inspector:not([hidden])) .try-scatter {
+        top: 8px;
+        left: 8px;
+        padding: 7px 14px 7px 12px;
+        border-width: 2px;
+      }
+      #play:has(#inspector:not([hidden])) .try-scatter-title {
+        font-size: 13px;
+      }
+      #play:has(#inspector:not([hidden])) .try-scatter-note {
+        display: none;
+      }
+      @media (max-width: 800px) {
+        .try-scatter {
+          top: 8px;
+          left: 8px;
+          padding: 7px 14px 7px 12px;
+          border-width: 2px;
+        }
+        .try-scatter-title {
+          font-size: 13px;
+        }
+        .try-scatter-note {
+          display: none;
+        }
+      }
     </style>
   </head>
   <body>
@@ -146,6 +268,16 @@
       <span class="note">Fictional credits only — no real money. Runs entirely in this page.</span>
     </header>
     <section id="play" class="view" role="tabpanel" aria-labelledby="tab-play">
+      <button
+        id="try-scatter"
+        class="try-scatter"
+        type="button"
+        title="Testing aid: this spin lands 3 or more scatters and triggers free spins"
+        disabled
+      >
+        <span class="try-scatter-title">Try Scatter</span>
+        <span class="try-scatter-note">Testing: this spin lands 3+ scatters</span>
+      </button>
       <div id="game"></div>
       <aside id="inspector" aria-label="Architecture inspector" hidden></aside>
     </section>

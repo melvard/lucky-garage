@@ -32,7 +32,13 @@ import {
   evaluateSpin,
   startFreeSpins,
 } from "@lucky-garage/math";
-import type { FreeSpinsState, Model, RetriggerOutcome, SpinResult } from "@lucky-garage/math";
+import type {
+  FreeSpinsState,
+  Model,
+  RetriggerOutcome,
+  RngState,
+  SpinResult,
+} from "@lucky-garage/math";
 import { cryptoEntropy, randomIds, systemClock } from "./deps.js";
 import type { Clock, Entropy, IdGenerator } from "./deps.js";
 import { FaultController } from "./faults.js";
@@ -111,6 +117,8 @@ export class GameService {
   private readonly models = new Map<string, Model>();
   private readonly listeners = new Set<(event: ServiceEvent) => void>();
   private initialised: Promise<void> | null = null;
+  /** Armed by `debug.forceScatter`; consumed by the next round that is debited. */
+  private scatterArmed = false;
 
   constructor(options: GameServiceOptions) {
     this.store = options.store;
@@ -247,6 +255,12 @@ export class GameService {
         return Promise.resolve(success<"debug.clearFaults">(this.faults.status()));
       case "debug.voidRound":
         return this.voidRound(ctx, request);
+      case "debug.forceScatter":
+        if (!this.faults.enabled) {
+          return Promise.resolve(fail("DEBUG_DISABLED", "Testing aids are disabled"));
+        }
+        this.scatterArmed = true;
+        return Promise.resolve(success<"debug.forceScatter">({ armed: true }));
     }
   }
 
@@ -395,7 +409,8 @@ export class GameService {
     const active = await this.activeConfig(ctx.tx);
     const model = this.model(active);
     const coinValue = minor(request.coinValue);
-    const seed = this.entropy.words();
+    const forced = this.scatterArmed ? this.triggeringSeed(model) : null;
+    const seed = forced ?? this.entropy.words();
     let round: RoundRecord = {
       id: this.ids.next("round"),
       sessionId: session.id,
@@ -413,6 +428,7 @@ export class GameService {
       createdAt: ctx.now,
       updatedAt: ctx.now,
       rng: { seed, state: seed, draws: 0 },
+      ...(forced === null ? {} : { forced: "scatter" as const }),
     };
     const step = (event: RoundEvent): void => {
       round = this.transition(ctx, round, event);
@@ -440,6 +456,8 @@ export class GameService {
 
     session = await this.post(ctx, session, "debit", subMinor(ZERO, round.stake), round.id);
     step("debit");
+    // A rejected round leaves a forced scatter armed for the next attempt.
+    this.scatterArmed = false;
 
     const rng = new Xoshiro128StarStar(seed);
     const spin = evaluateSpin(model, "base", drawStops(model, "base", rng));
@@ -721,6 +739,26 @@ export class GameService {
     return success<"config.activate">({ config: snapshot(record) });
   }
 
+  /**
+   * A seed whose base spin triggers free spins, drawn from entropy like any
+   * other seed: candidate seeds are rejected until one lands enough scatters
+   * (on the canonical reels about 1 in 196). The round is then an ordinary
+   * spin of the configured reels and replays from its seed. Null if no seed
+   * is found (a configuration whose base reels cannot trigger).
+   */
+  private triggeringSeed(model: Model): RngState | null {
+    for (let attempt = 0; attempt < MAX_SCATTER_SEARCH; attempt += 1) {
+      const seed = this.entropy.words();
+      const spin = evaluateSpin(
+        model,
+        "base",
+        drawStops(model, "base", new Xoshiro128StarStar(seed)),
+      );
+      if (spin.scatter.freeSpinsAwarded > 0) return seed;
+    }
+    return null;
+  }
+
   private debugFault(request: RequestOf<"debug.fault">): Outcome<"debug.fault"> {
     if (!this.faults.enabled) return fail("DEBUG_DISABLED", "Fault injection is disabled");
     this.faults.arm(request.fault);
@@ -741,7 +779,11 @@ const READ_ONLY: ReadonlySet<RequestType> = new Set([
   "config.get",
   "debug.fault",
   "debug.clearFaults",
+  "debug.forceScatter",
 ]);
+
+/** Seeds tried by `debug.forceScatter` before giving up. */
+const MAX_SCATTER_SEARCH = 200_000;
 
 function snapshot(record: ConfigRecord): ConfigSnapshot {
   return { summary: record.summary, config: record.config };

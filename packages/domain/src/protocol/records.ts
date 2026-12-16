@@ -130,6 +130,13 @@ export interface RoundView {
   readonly updatedAt: number;
   /** Present when the round was rejected or voided. */
   readonly reason?: { readonly code: string; readonly message: string };
+  /**
+   * Present when a testing aid chose this round's outcome (educational mode
+   * only): "scatter" means its seed was picked so the base spin triggers free
+   * spins (`debug.forceScatter`). The outcome is still a real spin of the
+   * configured reels, reproducible from its seed.
+   */
+  readonly forced?: "scatter";
 }
 
 export type LedgerKind = "grant" | "debit" | "credit" | "refund";

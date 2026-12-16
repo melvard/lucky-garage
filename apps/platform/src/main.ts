@@ -47,6 +47,24 @@ const roundStatus: RoundStatus = {
   subscribe: (listener) => host.onState(listener),
 };
 
+// Testing aid: a spin that triggers free spins (debug.forceScatter). The
+// round is still a real spin of the configured reels, marked as forced.
+const tryScatter = byId("try-scatter") as HTMLButtonElement;
+const syncTryScatter = (): void => {
+  tryScatter.disabled = host.snapshot.state !== "IDLE";
+};
+host.onState(syncTryScatter);
+syncTryScatter();
+tryScatter.addEventListener("click", () => {
+  tryScatter.disabled = true;
+  host
+    .tryScatter()
+    .catch((error: unknown) => {
+      console.warn("Try Scatter failed:", error);
+    })
+    .finally(syncTryScatter);
+});
+
 let studio: ReturnType<typeof mountStudio> | null = null;
 let lab: ReturnType<typeof mountLab> | null = null;
 let inspector: ReturnType<typeof mountInspector> | null = null;

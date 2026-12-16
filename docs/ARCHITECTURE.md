@@ -111,7 +111,7 @@ type ValidatedConfig = Brand<GameConfig, "ValidatedConfig">; // only type the ma
 Specified in [LOCAL_SERVICE_PROTOCOL.md](LOCAL_SERVICE_PROTOCOL.md). In summary:
 
 - Versioned envelopes (`protocol: 1`) over `postMessage`; requests are validated with Zod on arrival, and the client validates everything it receives.
-- Requests: `session.open`, `round.play`, `round.freeSpin`, `round.complete`, `wallet.refill`, `history.list`, `ledger.list`, `config.list|get|save|activate`, and `debug.fault|clearFaults|voidRound` (refused in embedded demo mode).
+- Requests: `session.open`, `round.play`, `round.freeSpin`, `round.complete`, `wallet.refill`, `history.list`, `ledger.list`, `config.list|get|save|activate`, and `debug.fault|clearFaults|voidRound|forceScatter` (refused in embedded demo mode).
 - Idempotency: `(sessionId, idempotencyKey)` maps to the stored outcome (success or business failure). Replays return it unchanged and never debit twice (ADR-0025).
 - One storage transaction per request covers the idempotency record, session, round and ledger. A failed write rolls back entirely.
 - Free spins are played one request per spin, with the generator state persisted in the round. Wins are credited once, at settlement (ADR-0024).

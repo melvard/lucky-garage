@@ -12,6 +12,7 @@ import {
   expectLedgerBalanced,
   expectedRoundWin,
   harness,
+  model,
   scriptedEntropy,
 } from "./helpers.js";
 import type { Harness } from "./helpers.js";
@@ -461,9 +462,81 @@ describe("faults", () => {
       roundId: "r",
     });
     expect(voided.code).toBe("DEBUG_DISABLED");
+    const forced = await h.callError({ type: "debug.forceScatter" });
+    expect(forced.code).toBe("DEBUG_DISABLED");
     expect(() => {
       h.faults.arm({ kind: "storage-failure", times: 1 });
     }).toThrow();
+  });
+});
+
+describe("forced scatter (testing aid)", () => {
+  const play = (h: Harness, sessionId: string, key: string, coin = COIN) =>
+    h.call<"round.play">({ type: "round.play", sessionId, idempotencyKey: key, coinValue: coin });
+
+  it("picks a seed that triggers free spins, for the next round only", async () => {
+    // Entropy offers two seeds that do not trigger, then one that does, then a losing one.
+    const h = await harness({
+      entropy: scriptedEntropy(LOSING_SEED, WINNING_SEED, FEATURE_SEED, LOSING_SEED),
+    });
+    const { session } = await open(h);
+    expect(await h.call<"debug.forceScatter">({ type: "debug.forceScatter" })).toEqual({
+      armed: true,
+    });
+    const { round } = await play(h, session.id, "key-0001");
+    expect(round.forced).toBe("scatter");
+    expect(round.state).toBe("FEATURE_ACTIVE");
+    expect(round.feature?.awarded).toBeGreaterThan(0);
+    // The stake is debited as for any round.
+    expect(round.stake).toBe(BigInt(COIN * 20));
+
+    // The round is an ordinary spin of the reels: the same seed replays it exactly.
+    const replay = playRound(model, new Xoshiro128StarStar(FEATURE_SEED));
+    expect(round.spins[0]?.stops).toEqual(replay.baseSpin.stops);
+
+    // Finish the feature, then the next round is not forced.
+    let current = round;
+    while (current.state === "FEATURE_ACTIVE") {
+      current = (
+        await h.call<"round.freeSpin">({
+          type: "round.freeSpin",
+          sessionId: session.id,
+          roundId: round.id,
+          idempotencyKey: `free-${current.spins.length}`,
+        })
+      ).round;
+    }
+    await h.call<"round.complete">({
+      type: "round.complete",
+      sessionId: session.id,
+      roundId: round.id,
+    });
+    const next = (await play(h, session.id, "key-0002")).round;
+    expect(next.forced).toBeUndefined();
+    expect(next.feature).toBeNull();
+  });
+
+  it("stays armed when the round is rejected before the debit", async () => {
+    // A fresh state on every draw, like real entropy (seeded, so the test is deterministic).
+    let next = 1;
+    const h = await harness({
+      entropy: {
+        words: () =>
+          [...Xoshiro128StarStar.fromSeed(next++).getState()] as [number, number, number, number],
+      },
+    });
+    const { session } = await open(h);
+    await h.call<"debug.forceScatter">({ type: "debug.forceScatter" });
+    const rejected = await h.callError({
+      type: "round.play",
+      sessionId: session.id,
+      idempotencyKey: "key-0001",
+      coinValue: 3,
+    });
+    expect(rejected.code).toBe("INVALID_STAKE");
+    const { round } = await play(h, session.id, "key-0002");
+    expect(round.forced).toBe("scatter");
+    expect(round.feature?.awarded).toBeGreaterThan(0);
   });
 });
 

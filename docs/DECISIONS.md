@@ -769,3 +769,20 @@ Format: each ADR states context, decision, consequences. Status is one of Accept
 - Shader and texture ids are numbered within one capture. Pixi's batch shader has up to 16 texture slots, and slots a call does not use still hold earlier textures, so "textures bound" can list more than the call samples and can report a texture change that did not matter.
 - Sparky is drawn by Rive on its own 2D canvas; in the capture he is one textured quad.
 - Offscreen draws (filters, render textures) leave the screen preview unchanged until the result is drawn to the screen.
+
+## ADR-0063 — A "Try Scatter" testing aid on the platform
+
+**Status:** Accepted (2026-12-17)
+
+**Problem.** Free spins trigger about once in 196 rounds. Testing the feature's presentation (scatter highlight, intro, free spins, sticky wilds, outro) by spinning until it happens is slow.
+
+**Alternatives.** (a) Spin until it happens. (b) Let the client choose the reel stops. (c) **The service picks the seed: it draws seeds from entropy and keeps the first whose base spin triggers.**
+
+**Decision.** (c). `debug.forceScatter` (refused unless debug requests are allowed, like fault injection) arms the next debited `round.play`. The outcome stays inside the service and remains a real spin of the configured reels, reproducible from its seed; the client never chooses stops. The round record carries `forced: "scatter"`, and the inspector's Rounds panel shows it as a badge. The platform's Play view has a large **Try Scatter** button that arms the aid and spins; it is enabled only while the game is idle, so the aid never waits for a later spin.
+
+**Consequences.**
+
+- Educational mode (the platform) only. The embeddable demo refuses all `debug.*` requests and has no button.
+- Forced rounds are not representative play: the Lab's figures come from the math, not from round history, so they are unaffected, but a reader of the history should treat `forced` rounds as tests.
+- The stake is debited normally and wins are paid normally, in fictional credits.
+- The fair-presentation rules are unchanged: the game is told nothing in advance, so there is still no anticipation during the spin.

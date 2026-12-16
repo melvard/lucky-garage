@@ -78,6 +78,8 @@ export const ServiceRequestSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("debug.clearFaults") }),
   /** Operator action: void an open round and refund its stake. */
   z.strictObject({ type: z.literal("debug.voidRound"), sessionId: id, roundId: id }),
+  /** Testing aid: the next `round.play` lands enough scatters to trigger free spins. */
+  z.strictObject({ type: z.literal("debug.forceScatter") }),
 ]);
 export type ServiceRequest = z.infer<typeof ServiceRequestSchema>;
 export type RequestType = ServiceRequest["type"];
@@ -122,6 +124,7 @@ export interface ResponseBodies {
   "debug.fault": FaultStatus;
   "debug.clearFaults": FaultStatus;
   "debug.voidRound": RoundResult;
+  "debug.forceScatter": { readonly armed: boolean };
 }
 export type ResponseBody<T extends RequestType> = ResponseBodies[T];
 
@@ -185,7 +188,7 @@ export interface InitMessage {
   readonly kind: "init";
   /** IndexedDB database name; isolates embedded instances (storageNamespace). */
   readonly dbName: string;
-  /** Debug requests (fault injection, void) are refused unless true. */
+  /** Debug requests (fault injection, void, forced scatter) are refused unless true. */
   readonly allowFaults: boolean;
 }
 

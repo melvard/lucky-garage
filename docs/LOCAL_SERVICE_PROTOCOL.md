@@ -31,22 +31,23 @@ Every message is a plain, structured-clone-safe object with `protocol: 1`. Money
 
 ## 2. Requests
 
-| Type                | Fields                                    | Idempotent by            | Response body                             |
-| ------------------- | ----------------------------------------- | ------------------------ | ----------------------------------------- |
-| `session.open`      | `resumeToken?`                            | (read or create)         | `{ session, config, openRound, resumed }` |
-| `round.play`        | `sessionId, idempotencyKey, coinValue`    | key                      | `{ round, balance }`                      |
-| `round.freeSpin`    | `sessionId, roundId, idempotencyKey`      | key                      | `{ round, balance }`                      |
-| `round.complete`    | `sessionId, roundId`                      | naturally (CLOSED stays) | `{ round, balance }`                      |
-| `wallet.refill`     | `sessionId, idempotencyKey`               | key                      | `{ balance, entry }`                      |
-| `history.list`      | `sessionId, limit?` (≤ 200, newest first) | read-only                | `{ rounds }`                              |
-| `ledger.list`       | `sessionId, limit?` (≤ 500, oldest first) | read-only                | `{ entries, balance }`                    |
-| `config.list`       | —                                         | read-only                | `{ versions, activeHash }`                |
-| `config.get`        | `hash`                                    | read-only                | `{ summary, config }`                     |
-| `config.save`       | `config` (untrusted JSON)                 | content hash             | `{ summary, issues }`                     |
-| `config.activate`   | `hash`                                    | naturally                | `{ config }`                              |
-| `debug.fault`       | `fault: { kind, times, delayMs? }`        | —                        | `{ enabled, pending }`                    |
-| `debug.clearFaults` | —                                         | —                        | `{ enabled, pending }`                    |
-| `debug.voidRound`   | `sessionId, roundId`                      | naturally (VOIDED stays) | `{ round, balance }`                      |
+| Type                 | Fields                                    | Idempotent by            | Response body                             |
+| -------------------- | ----------------------------------------- | ------------------------ | ----------------------------------------- |
+| `session.open`       | `resumeToken?`                            | (read or create)         | `{ session, config, openRound, resumed }` |
+| `round.play`         | `sessionId, idempotencyKey, coinValue`    | key                      | `{ round, balance }`                      |
+| `round.freeSpin`     | `sessionId, roundId, idempotencyKey`      | key                      | `{ round, balance }`                      |
+| `round.complete`     | `sessionId, roundId`                      | naturally (CLOSED stays) | `{ round, balance }`                      |
+| `wallet.refill`      | `sessionId, idempotencyKey`               | key                      | `{ balance, entry }`                      |
+| `history.list`       | `sessionId, limit?` (≤ 200, newest first) | read-only                | `{ rounds }`                              |
+| `ledger.list`        | `sessionId, limit?` (≤ 500, oldest first) | read-only                | `{ entries, balance }`                    |
+| `config.list`        | —                                         | read-only                | `{ versions, activeHash }`                |
+| `config.get`         | `hash`                                    | read-only                | `{ summary, config }`                     |
+| `config.save`        | `config` (untrusted JSON)                 | content hash             | `{ summary, issues }`                     |
+| `config.activate`    | `hash`                                    | naturally                | `{ config }`                              |
+| `debug.fault`        | `fault: { kind, times, delayMs? }`        | —                        | `{ enabled, pending }`                    |
+| `debug.clearFaults`  | —                                         | —                        | `{ enabled, pending }`                    |
+| `debug.voidRound`    | `sessionId, roundId`                      | naturally (VOIDED stays) | `{ round, balance }`                      |
+| `debug.forceScatter` | —                                         | —                        | `{ armed }`                               |
 
 - `coinValue` is the line bet in minor units and must be one of the active configuration's `stake.coinValues`. The stake is `coinValue × 20` (one coin per payline).
 - `round.play` uses the configuration that is active at that moment. The round records its `configHash` and `configVersion`, and its free spins use the same configuration.
@@ -158,7 +159,9 @@ Faults are armed with `debug.fault { kind, times, delayMs? }` and consumed where
 | `storage-failure`    | store decorator               | Next readwrite transaction aborts at commit | Nothing written; client retries; one debit                  |
 | `wallet-unavailable` | service (debit authorisation) | Round `REJECTED` before any debit           | Balance unchanged; player can spin again                    |
 
-Transport faults never apply to `debug.*` requests. A duplicate _request_ is injected on the client side instead (`RequestDuplicator`, educational mode only): the next `round.play` is sent twice with the same idempotency key, and the service must replay the first outcome. Further scenarios use real operations rather than special faults: an invalid configuration is a rejected `config.save`; a refresh mid-round is a new page with the same resume token; an interrupted round can be voided by the operator (`debug.voidRound`, refunding the stake). The architecture inspector runs each of these as a scenario and checks the final state ([ARCHITECTURE_INSPECTOR.md](ARCHITECTURE_INSPECTOR.md)).
+Transport faults never apply to `debug.*` requests. A duplicate _request_ is injected on the client side instead (`RequestDuplicator`, educational mode only): the next `round.play` is sent twice with the same idempotency key, and the service must replay the first outcome. Further scenarios use real operations rather than special faults: an invalid configuration is a rejected `config.save`; a refresh mid-round is a new page with the same resume token; an interrupted round can be voided by the operator (`debug.voidRound`, refunding the stake).
+
+`debug.forceScatter` is a testing aid, not a fault (ADR-0063). It arms the next debited `round.play`: the service draws seeds from entropy as usual but rejects them until the base spin lands enough scatters to trigger free spins, then plays that spin normally. The round is marked `forced: "scatter"`, its seed replays it exactly, and the stake is debited as for any round. A round rejected before the debit leaves it armed. If no triggering seed turns up within 200,000 draws (a configuration whose base reels cannot trigger), the round is played with an ordinary seed and is not marked. The architecture inspector runs each of these as a scenario and checks the final state ([ARCHITECTURE_INSPECTOR.md](ARCHITECTURE_INSPECTOR.md)).
 
 ## 9. Storage
 

@@ -165,4 +165,9 @@ export class ServiceClient {
   voidRound(sessionId: string, roundId: string) {
     return this.send<"debug.voidRound">({ type: "debug.voidRound", sessionId, roundId });
   }
+
+  /** Testing aid: the next round triggers free spins (educational mode only). */
+  forceScatter() {
+    return this.send<"debug.forceScatter">({ type: "debug.forceScatter" });
+  }
 }

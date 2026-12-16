@@ -97,6 +97,21 @@ export class GameHost implements InspectorTarget {
     return this.game.spin();
   }
 
+  /**
+   * Testing aid: arms a forced scatter in the service, then spins. The round
+   * is an ordinary spin whose seed was picked to trigger free spins; it is
+   * marked `forced: "scatter"` in its record. Resolves false if no spin
+   * started (the game was busy).
+   */
+  async tryScatter(): Promise<boolean> {
+    if (this.game.service === null)
+      throw new Error("The platform needs the game in educational mode");
+    // Arm only when a spin can start, so a forced scatter never waits for a later spin.
+    if (this.game.snapshot.state !== "IDLE") return false;
+    await this.game.service.forceScatter();
+    return this.game.spin();
+  }
+
   renderStats(): RenderStats | null {
     return this.game.debug?.renderStats() ?? null;
   }

@@ -4,17 +4,18 @@ M6 turns the vertical slice into a presented game. Everything here sits in `pack
 
 ## 1. Fair-presentation rules
 
-| Rule                                                                                                             | Where it is enforced                                                           |
-| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Reels travel the real strip and stop exactly on the service's stops                                              | `reel-motion.ts` (ADR-0031), tests                                             |
-| Every duration is a constant of the pace (normal, turbo, reduced), never of the outcome                          | `pacing.ts`; `presentation-fx.test.ts`                                         |
-| No anticipation: no slowdown, sound, mascot clip or effect while reels are moving that depends on what is coming | `GameView.presentSpin` sets the same spin base and sounds for every spin       |
-| Loss: no sound, no mascot reaction, no particles                                                                 | `soundForOutcome("none") === null`; mascot reaction table in `presentRoundEnd` |
-| Win ≤ stake ("returned"): neutral nod and tick, no celebration                                                   | `winPresentation`, `SOUNDS.returned`, clip `nod`                               |
-| Win and big win (≥ 10× stake) celebrate after the reels have stopped                                             | `presentRoundEnd`                                                              |
-| Counting animations end on the exact amount                                                                      | `presentFeatureOutro` count-up sets the final value explicitly                 |
-| Cosmetic randomness (particles) is seeded by the round id, separate from the game RNG                            | `effects.ts` (`cosmeticRandom`, `seedFrom`)                                    |
-| Motion blur depends only on the reel's speed (the timing), never on the outcome, and every stop is drawn sharp   | `motionBlurStrength`, `reelSpeed`; `reel-motion.test.ts` (ADR-0058)            |
+| Rule                                                                                                                                       | Where it is enforced                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Reels travel the real strip and stop exactly on the service's stops                                                                        | `reel-motion.ts` (ADR-0031), tests                                                          |
+| Every duration is a constant of the pace (normal, turbo, reduced), never of the outcome                                                    | `pacing.ts`; `presentation-fx.test.ts`                                                      |
+| No anticipation: no slowdown, sound, mascot clip or effect while reels are moving that depends on what is coming                           | `GameView.presentSpin` sets the same spin base and sounds for every spin                    |
+| Loss: no sound, no mascot reaction, no particles                                                                                           | `soundForOutcome("none") === null`; mascot reaction table in `presentRoundEnd`              |
+| Win ≤ stake ("returned"): neutral nod and tick, no celebration                                                                             | `winPresentation`, `SOUNDS.returned`, clip `nod`                                            |
+| Win and big win (≥ 10× stake) celebrate after the reels have stopped                                                                       | `presentRoundEnd`                                                                           |
+| Free-spin mode starts once the trigger has landed and all reels stopped; wind fades before any free spin moves, frame light stays constant | `presentSpin` starts `enterUltimate` after the stops; `windFading` at spin start (ADR-0064) |
+| Counting animations end on the exact amount                                                                                                | `presentFeatureOutro` count-up sets the final value explicitly                              |
+| Cosmetic randomness (particles) is seeded by the round id, separate from the game RNG                                                      | `effects.ts` (`cosmeticRandom`, `seedFrom`)                                                 |
+| Motion blur depends only on the reel's speed (the timing), never on the outcome, and every stop is drawn sharp                             | `motionBlurStrength`, `reelSpeed`; `reel-motion.test.ts` (ADR-0058)                         |
 
 ## 2. Bone rig (`render/src/rig/`)
 
@@ -70,6 +71,7 @@ Placement: landscape in the left gutter, standing on the HUD line; portrait in t
 - Motion blur: each reel is its own container with a vertical blur pass (`BlurFilterPass`, quality 4, at the screen's resolution). Its strength follows the reel's speed, measured from the eased spin progress: none below 10 symbols per second, rising to 10% of the drawn cell height at 35 symbols per second, and fading to zero over the last 12% of the reel's spin, so stops and the settle after them are sharp. The filter is attached only while the reel is blurred; a resting reel costs nothing. Normal and turbo pace only (none with reduced motion).
 - Win lines draw in over 280 ms (140 ms turbo, instant reduced).
 - Particles (`effects.ts`): star sparkles at winning cells and around the feature banner, a coin shower for a big win; at most 80 alive; off with reduced motion.
+- Free-spin mode (ADR-0064, `wind.ts`): the moment the last reel lands on a trigger, the camera pushes in on the reels while cartoon wind streaks circle the screen (with the `featureWind` gust sound); dusk falls over the garage, the title turns gold and gold light pulses around the reel frame. The wind settles to a breeze and fades out as the first free spin starts; the dusk and frame light stay until the "FEATURE COMPLETE" banner, then daylight returns. With reduced motion only the colours change.
 
 ## 4. Pacing and turbo (`pacing.ts`)
 
@@ -78,13 +80,14 @@ Placement: landscape in the left gutter, standing on the HUD line; portrait in t
 | Reel 1 spin / stagger per reel         | 900 / 180 ms     | 420 / 70 ms     | 250 / 60 ms  |
 | Hold after a winning spin / other spin | 1100 / 150 ms    | 550 / 60 ms     | 500 / 150 ms |
 | Feature banner (plus fades)            | 1600 (+2×250) ms | 900 (+2×150) ms | 700 ms       |
+| Free-spin intro (push-in and wind)     | 1300 ms          | 650 ms          | none         |
 | Motion (clips, particles, blinks)      | yes              | yes             | no           |
 
 Reduced motion overrides turbo, and the turbo button is disabled then.
 
 ## 5. Audio (`audio/`)
 
-All sounds are synthesised at runtime from small data descriptions (`sounds.ts`): oscillators and seeded noise with short envelopes and filters. There are no audio files, so nothing needs licensing or downloading. The `AudioContext` is created on the first user gesture (spin or any HUD button), never while muted, and closed on destroy. Sounds: click, spin start, reel stop (per reel, at the same moment for every spin), returned tick, win, big win, feature intro and outro. Losses are silent.
+All sounds are synthesised at runtime from small data descriptions (`sounds.ts`): oscillators and seeded noise with short envelopes and filters. There are no audio files, so nothing needs licensing or downloading. The `AudioContext` is created on the first user gesture (spin or any HUD button), never while muted, and closed on destroy. Sounds: click, spin start, reel stop (per reel, at the same moment for every spin), returned tick, win, big win, feature intro (a wind gust, then a fanfare) and outro. Losses are silent.
 
 ## 6. Autoplay (`client/src/controller.ts`)
 

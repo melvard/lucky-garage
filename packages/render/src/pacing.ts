@@ -23,6 +23,8 @@ export interface PaceSettings {
   readonly fadeMs: number;
   /** Feature total counting up (it always ends on the exact amount). */
   readonly countUpMs: number;
+  /** Free-spin intro: push-in on the reels with the wind gust, and the change of scene (ADR-0064). */
+  readonly introMs: number;
   /** Particles, symbol win clips, mascot animation and blinking. */
   readonly motion: boolean;
 }
@@ -36,6 +38,7 @@ export const PACES: Readonly<Record<Pace, PaceSettings>> = {
     bannerMs: 1600,
     fadeMs: 250,
     countUpMs: 900,
+    introMs: 1300,
     motion: true,
   },
   turbo: {
@@ -46,6 +49,7 @@ export const PACES: Readonly<Record<Pace, PaceSettings>> = {
     bannerMs: 900,
     fadeMs: 150,
     countUpMs: 450,
+    introMs: 650,
     motion: true,
   },
   reduced: {
@@ -56,6 +60,7 @@ export const PACES: Readonly<Record<Pace, PaceSettings>> = {
     bannerMs: 700,
     fadeMs: 0,
     countUpMs: 0,
+    introMs: 0,
     motion: false,
   },
 };

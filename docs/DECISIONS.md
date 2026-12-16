@@ -786,3 +786,23 @@ Format: each ADR states context, decision, consequences. Status is one of Accept
 - Forced rounds are not representative play: the Lab's figures come from the math, not from round history, so they are unaffected, but a reader of the history should treat `forced` rounds as tests.
 - The stake is debited normally and wins are paid normally, in fictional credits.
 - The fair-presentation rules are unchanged: the game is told nothing in advance, so there is still no anticipation during the spin.
+
+## ADR-0064 — Free-spin ("ultimate") mode: push-in, wind and a dusk garage
+
+**Status:** Accepted (2026-12-17)
+
+**Problem.** The free-spin feature looked like the base game with a banner on top. Winning the feature should feel like a change of scene.
+
+**Alternatives.** (a) Keep the banner only. (b) A separate full scene with its own art for free spins. (c) **One intro sequence and a mode drawn over the existing scene: a camera push-in on the reels while cartoon wind circles the screen with a whoosh, then dusk falls over the garage and gold light runs around the reel frame until the feature ends.**
+
+**Decision.** (c), with no new bitmap art:
+
+- **Intro:** it starts the moment the last reel of the triggering base spin stops, alongside the scatter highlight, and `presentFeatureIntro` waits for it to finish (a resumed feature plays it from there instead). Over `introMs` (1300 ms, turbo 650 ms), the stage zooms up to 1.14× about the reels' centre and back (`zoomAbout`), wind streaks surge and settle to a breeze, and halfway through the scene fades into free-spin mode. The new `featureWind` sound (three band-passed noise gusts over a rising swell, synthesised like every other sound) plays with it, then the existing fanfare and banner follow.
+- **Free-spin mode:** a dusk tint (`#2a1458` at 45%) over the wall, a pulsing gold frame around the reels and a gold title with an ink outline. The gust settles into a light breeze that fades out over 250 ms as soon as the first free spin starts, so no wind moves while reels spin. The mode survives resizes and leaves after the "FEATURE COMPLETE" banner by fading back to daylight.
+- **Wind** (`wind.ts`, pure and unit-tested): seeded streaks orbit an ellipse matching the canvas, mostly one way with a counter-gust in every five, each drawn as an ink-edged cream stroke that tapers from head to tail.
+
+**Consequences.**
+
+- Fair presentation is unchanged. The sequence starts only after the reels stop on a trigger the player can already see. During free spins only the frame light remains, a constant decoration that never changes with what the reels are about to show, a reel stopping, or a win or loss; the wind is gone before any reel moves.
+- Reduced motion: no zoom and no wind; the scene switches straight to the free-spin colours (the sound still plays unless muted).
+- Cost: one extra `Graphics` redrawn per frame only while wind is visible (the intro, until the first free spin starts), and two static layers whose alpha changes.

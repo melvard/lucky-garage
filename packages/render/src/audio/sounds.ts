@@ -47,6 +47,7 @@ export type SoundId =
   | "win"
   | "bigWin"
   | "featureIntro"
+  | "featureWind"
   | "featureOutro";
 
 const NOTE = {
@@ -73,6 +74,15 @@ const note = (
   start,
   dur,
   gain,
+});
+
+/** One 0.6 s gust of wind: band-passed noise sweeping from one pitch to another. */
+const gust = (start: number, from: number, to: number): Voice => ({
+  kind: "noise",
+  start,
+  dur: 0.6,
+  gain: 0.16,
+  filter: { type: "bandpass", freq: from, freqEnd: to, q: 2.2 },
 });
 
 export const SOUNDS: Readonly<Record<SoundId, readonly Voice[]>> = {
@@ -113,6 +123,23 @@ export const SOUNDS: Readonly<Record<SoundId, readonly Voice[]>> = {
         filter: { type: "lowpass", freq: 1800 },
       })),
     ),
+  ],
+  // Free-spin intro (ADR-0064): three gusts of band-passed noise that sweep up
+  // and down, over a low swell that rises into the fanfare.
+  featureWind: [
+    gust(0, 300, 1400),
+    gust(0.3, 1600, 500),
+    gust(0.55, 450, 2200),
+    {
+      kind: "osc",
+      wave: "sawtooth",
+      freq: 70,
+      freqEnd: 196,
+      start: 0,
+      dur: 1.15,
+      gain: 0.06,
+      filter: { type: "lowpass", freq: 600 },
+    },
   ],
   featureOutro: [
     note(NOTE.G5, 0, 0.14, 0.14),

@@ -39,6 +39,8 @@ import { burst, particleAlpha, seedFrom, stepParticles } from "./effects.js";
 import type { Particle, ParticleKind } from "./effects.js";
 import { PACES, paceFor } from "./pacing.js";
 import type { PaceSettings } from "./pacing.js";
+import { streakPoints, windStreaks, zoomAbout } from "./wind.js";
+import type { WindArea, WindStreak } from "./wind.js";
 import { INK, PAPER, drawSymbolTexture } from "./placeholder-art.js";
 import {
   credits,
@@ -102,6 +104,17 @@ const REELS = 5;
 /** Default autoplay run started by the AUTO button. */
 export const AUTOPLAY_BUTTON_COUNT = 10;
 const MAX_PARTICLES = 80;
+/** Free-spin ("ultimate") mode, ADR-0064: dusk over the garage, gold light around the reels. */
+const NIGHT = 0x2a1458;
+const NIGHT_ALPHA = 0.45;
+const GOLD = 0xf1c40f;
+/** Push-in on the reels at the height of the intro gust. */
+const INTRO_ZOOM = 0.14;
+/** Breeze that keeps circling during free spins (a constant, whatever the spins show). */
+const AMBIENT_WIND = 0.3;
+const WIND_STREAKS = 16;
+/** The breeze fades out over this long once a spin starts. */
+const WIND_FADE_MS = 250;
 
 interface Button {
   readonly root: Container;
@@ -138,6 +151,12 @@ interface LiveParticle {
 
 interface Scene {
   readonly root: Container;
+  readonly title: Text;
+  readonly tagline: Text;
+  /** Free-spin mode layers: dusk tint over the wall, gold frame light, wind streaks. */
+  readonly night: Graphics;
+  readonly glow: Graphics;
+  readonly wind: Graphics;
   readonly cells: Cell[][];
   /** One container per reel, so each can carry its own motion blur. */
   readonly reelLayers: Container[];
@@ -196,6 +215,19 @@ export class GameView implements Presenter {
   private symbolAnims: SymbolAnimation[] = [];
   private particles: LiveParticle[] = [];
   private readonly audio: AudioEngine;
+  /** 0 = daylight garage, 1 = full free-spin look; tweened in and out, kept across scene rebuilds. */
+  private ultimateLevel = 0;
+  /** Strength of the wind streaks, 0…1. */
+  private windLevel = 0;
+  /** Camera push-in (1 = none). */
+  private zoom = 1;
+  /** The breeze is dying down because a spin has started. */
+  private windFading = false;
+  /** Free-spin intro started as the trigger landed; presentFeatureIntro waits for it. */
+  private introRun: Promise<void> | null = null;
+  private readonly streaks: readonly WindStreak[] = windStreaks(0x5eed_0064, WIND_STREAKS);
+  /** Whether the title currently uses the free-spin colours (changed only when it flips). */
+  private titleNight = false;
 
   private constructor(
     private readonly app: Application,
@@ -337,6 +369,8 @@ export class GameView implements Presenter {
     // The wilds held for this spin stay in place while the reels move under them.
     this.setHeld(spin.mode === "free" ? (spin.sticky ?? []) : []);
     this.spinning = true;
+    // The free-spin breeze stops while reels move (it never runs during a spin).
+    if (this.windLevel > 0) this.windFading = true;
     this.setMascotBase("spin");
     this.sound("spinStart");
     const strips = config.reelSets[spin.mode];
@@ -370,6 +404,13 @@ export class GameView implements Presenter {
     this.setMascotBase("idle");
     // Wilds that just landed join the held ones, now that the reels show them.
     if (spin.mode === "free") this.setHeld(round.feature?.sticky ?? spin.sticky ?? []);
+    // A trigger has landed and every reel has stopped: the push-in and gust
+    // start now, alongside the scatter highlight (ADR-0064).
+    if (spin.mode === "base" && spin.scatter.count >= config.features.freeSpins.triggerCount) {
+      const run = this.enterUltimate();
+      run.catch(() => undefined); // awaited (and its cancellation seen) in presentFeatureIntro
+      this.introRun = run;
+    }
 
     const hasWin = spin.lineWins.length > 0 || spin.scatter.count >= 3;
     if (spin.winCoins > 0) this.winText = `Spin win ${credits(spin.win, config)}`;
@@ -394,6 +435,11 @@ export class GameView implements Presenter {
     this.options.onAnnounce?.(
       `${resumed ? "Resuming free spins" : "Free spins"}: ${awarded} spins, all wins times ${multiplier}.`,
     );
+    // The reels have stopped and the trigger is shown: the garage turns into
+    // free-spin mode with a push-in and a gust of wind (ADR-0064).
+    const early = this.introRun;
+    this.introRun = null;
+    await (early ?? this.enterUltimate());
     this.sound("featureIntro");
     this.mascot.play("featureIntro");
     // A resumed feature shows the wilds it was holding when it was interrupted.
@@ -421,6 +467,133 @@ export class GameView implements Presenter {
       this.scene.bannerText.text = text(shown);
     };
     await this.showBanner("FEATURE COMPLETE", text(0n as Minor), countUp);
+    await this.leaveUltimate();
+  }
+
+  /** Free-spin intro: push in on the reels while a gust circles the screen, then dusk falls. */
+  private async enterUltimate(): Promise<void> {
+    const pace = this.pace;
+    this.sound("featureWind");
+    if (!pace.motion || pace.introMs <= 0) {
+      this.ultimateLevel = 1;
+      this.windLevel = 0;
+      this.applyAtmosphere();
+      return;
+    }
+    const startLevel = this.ultimateLevel;
+    await this.timeline.tween(pace.introMs, (t) => {
+      const bump = Math.sin(Math.PI * t);
+      this.zoom = 1 + INTRO_ZOOM * ease.inOutSine(bump);
+      this.windLevel = AMBIENT_WIND + (1 - AMBIENT_WIND) * Math.sqrt(bump);
+      const fall = Math.min(1, Math.max(0, (t - 0.3) / 0.45));
+      this.ultimateLevel = startLevel + (1 - startLevel) * ease.inOutSine(fall);
+      this.applyAtmosphere();
+    });
+    this.zoom = 1;
+    this.windLevel = AMBIENT_WIND;
+    this.windFading = false;
+    this.ultimateLevel = 1;
+    this.applyAtmosphere();
+  }
+
+  /** After the feature total: the breeze dies down and daylight returns. */
+  private async leaveUltimate(): Promise<void> {
+    const pace = this.pace;
+    if (!pace.motion) {
+      this.ultimateLevel = 0;
+      this.windLevel = 0;
+      this.applyAtmosphere();
+      return;
+    }
+    const level = this.ultimateLevel;
+    const wind = this.windLevel;
+    await this.timeline.tween(pace.fadeMs * 2.4, (t) => {
+      this.ultimateLevel = level * (1 - t);
+      this.windLevel = wind * (1 - t);
+      this.applyAtmosphere();
+    });
+    this.ultimateLevel = 0;
+    this.windLevel = 0;
+    this.applyAtmosphere();
+  }
+
+  /** The whole canvas in logical coordinates, letterbox included. */
+  private viewRect(): WindArea {
+    const L = this.layout;
+    return {
+      x: -L.offsetX / L.scale,
+      y: -L.offsetY / L.scale,
+      width: this.app.screen.width / L.scale,
+      height: this.app.screen.height / L.scale,
+    };
+  }
+
+  /** Applies camera, dusk tint, frame light and title colours for the current levels. */
+  private applyAtmosphere(): void {
+    const scene = this.scene;
+    if (scene === null) return;
+    const L = this.layout;
+    const camera = zoomAbout(
+      { scale: L.scale, x: L.offsetX, y: L.offsetY },
+      { x: L.reels.x + L.reels.width / 2, y: L.reels.y + L.reels.height / 2 },
+      this.zoom,
+    );
+    scene.root.scale.set(camera.scale);
+    scene.root.position.set(camera.x, camera.y);
+    const level = this.ultimateLevel;
+    scene.night.alpha = NIGHT_ALPHA * level;
+    scene.night.visible = level > 0;
+    const pulse = this.pace.motion ? 0.7 + 0.3 * Math.sin(this.animTime / 320) : 1;
+    scene.glow.alpha = level * pulse;
+    scene.glow.visible = level > 0;
+    const night = level > 0.5;
+    if (night !== this.titleNight) {
+      this.titleNight = night;
+      this.styleTitle(scene);
+    }
+    if (this.windLevel <= 0.01 || !this.pace.motion) {
+      if (scene.wind.visible) scene.wind.clear();
+      scene.wind.visible = false;
+    } else {
+      scene.wind.visible = true;
+      this.drawWind(scene.wind);
+    }
+  }
+
+  private styleTitle(scene: Scene): void {
+    scene.title.style.fill = this.titleNight ? GOLD : INK;
+    scene.title.style.stroke = this.titleNight ? { color: INK, width: 8 } : { width: 0 };
+    scene.tagline.style.fill = this.titleNight ? PAPER : INK;
+  }
+
+  /** Cartoon wind: ink-edged cream strokes that taper from head to tail. */
+  private drawWind(g: Graphics): void {
+    g.clear();
+    const area = this.viewRect();
+    const level = this.windLevel;
+    const visible = Math.max(5, Math.ceil(this.streaks.length * level));
+    for (const streak of this.streaks.slice(0, visible)) {
+      const points = streakPoints(streak, area, this.animTime);
+      const third = Math.floor(points.length / 3);
+      for (let part = 0; part < 3; part += 1) {
+        const piece = points.slice(
+          part * third,
+          part === 2 ? points.length : (part + 1) * third + 1,
+        );
+        const first = piece[0];
+        if (first === undefined) continue;
+        const width = streak.width * (1 - part * 0.3);
+        const alpha = level * (1 - part * 0.3);
+        for (const [w, color, a] of [
+          [width + 5, INK, alpha * 0.55],
+          [width, PAPER, alpha],
+        ] as const) {
+          g.moveTo(first.x, first.y);
+          for (const p of piece.slice(1)) g.lineTo(p.x, p.y);
+          g.stroke({ width: w, color, alpha: a, cap: "round", join: "round" });
+        }
+      }
+    }
   }
 
   async presentRoundEnd(round: RoundView): Promise<void> {
@@ -520,6 +693,11 @@ export class GameView implements Presenter {
     this.updateSymbolAnimations();
     this.updateBlinks(scene);
     this.updateParticles(dt);
+    if (this.windFading) {
+      this.windLevel = Math.max(0, this.windLevel - dt / WIND_FADE_MS);
+      if (this.windLevel === 0) this.windFading = false;
+    }
+    if (this.ultimateLevel > 0 || this.windLevel > 0 || this.windFading) this.applyAtmosphere();
   }
 
   private updateSymbolAnimations(): void {
@@ -737,6 +915,28 @@ export class GameView implements Presenter {
       L.title.y + (L.orientation === "landscape" ? 90 : 130),
     );
 
+    const view = this.viewRect();
+    const night = new Graphics().rect(view.x, view.y, view.width, view.height).fill(NIGHT);
+    const pad = 10;
+    const glow = new Graphics()
+      .roundRect(
+        L.reels.x - pad,
+        L.reels.y - pad,
+        L.reels.width + 2 * pad,
+        L.reels.height + 2 * pad,
+        34,
+      )
+      .stroke({ width: 30, color: GOLD, alpha: 0.25 })
+      .roundRect(
+        L.reels.x - pad,
+        L.reels.y - pad,
+        L.reels.width + 2 * pad,
+        L.reels.height + 2 * pad,
+        34,
+      )
+      .stroke({ width: 10, color: GOLD });
+    const wind = new Graphics();
+
     const frame = this.buildFrame(L.reels);
     const reelsLayer = new Container();
     const mask = new Graphics()
@@ -788,6 +988,7 @@ export class GameView implements Presenter {
     else mute.root.position.set(L.hud.x + L.hud.width - muteSize - 24, L.hud.y + 24);
     root.addChild(
       background,
+      night,
       title,
       tagline,
       frame.under,
@@ -795,10 +996,12 @@ export class GameView implements Presenter {
       mask,
       held,
       frame.over,
+      glow,
       lines,
       hud.container,
       ...(mascot ? [mascot] : []),
       mute.root,
+      wind,
       fx,
       banner,
     );
@@ -806,6 +1009,11 @@ export class GameView implements Presenter {
     this.app.stage.addChild(root);
     this.scene = {
       root,
+      title,
+      tagline,
+      night,
+      glow,
+      wind,
       cells,
       reelLayers,
       reelBlurs,
@@ -822,6 +1030,8 @@ export class GameView implements Presenter {
     this.drawHeld();
     this.drawLines();
     this.refreshHud();
+    if (this.titleNight) this.styleTitle(this.scene);
+    this.applyAtmosphere();
   }
 
   private buildBackground(): Container {

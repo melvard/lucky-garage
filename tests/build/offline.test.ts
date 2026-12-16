@@ -62,11 +62,40 @@ interface FakeRequest {
   readonly url: string;
   readonly mode: string;
 }
+/** The parts of a `Response` the worker uses. `body` stands for the content. */
+interface FakeResponse {
+  readonly body: string;
+  readonly ok: boolean;
+  readonly status: number;
+  readonly statusText: string;
+  readonly headers: Record<string, string>;
+  readonly redirected: boolean;
+  blob(): Promise<string>;
+}
 
-function sandbox(files: string[], existingCaches: string[] = []) {
+const fakeResponse = (body: string, redirected = false, status = 200): FakeResponse => ({
+  body,
+  ok: status >= 200 && status < 300,
+  status,
+  statusText: status === 200 ? "OK" : "Error",
+  headers: { "content-type": "text/plain" },
+  redirected,
+  blob: () => Promise.resolve(body),
+});
+
+/**
+ * Runs the generated worker against fakes. `redirects` are URLs the network
+ * answers after following a redirect (as Cloudflare Pages does for
+ * `index.html`); `failing` are URLs the network answers with a 404.
+ */
+function sandbox(
+  files: string[],
+  existingCaches: string[] = [],
+  { redirects = [] as string[], failing = [] as string[] } = {},
+) {
   const SCOPE = "http://localhost:8080/demo/";
   const handlers = new Map<string, Handler>();
-  const store = new Map<string, Map<string, string>>();
+  const store = new Map<string, Map<string, FakeResponse>>();
   for (const name of existingCaches) store.set(name, new Map());
   const fetched: string[] = [];
   let claimed = false;
@@ -75,12 +104,13 @@ function sandbox(files: string[], existingCaches: string[] = []) {
     if (!entries) store.set(name, (entries = new Map()));
     const map = entries;
     return {
-      addAll: async (requests: { url: string; cache: string }[]) => {
-        for (const request of requests) {
-          expect(request.cache).toBe("reload");
-          fetched.push(request.url);
-          map.set(request.url, `cached:${request.url}`);
-        }
+      put: async (key: string, response: FakeResponse) => {
+        // A cached copy reads as "cached:<key>" but keeps the response's flags.
+        map.set(key, {
+          ...response,
+          body: `cached:${key}`,
+          blob: () => Promise.resolve(`cached:${key}`),
+        });
         await Promise.resolve();
       },
       match: (key: string) => Promise.resolve(map.get(key)),
@@ -88,6 +118,7 @@ function sandbox(files: string[], existingCaches: string[] = []) {
   };
   const context = {
     URL,
+    TypeError,
     Request: class {
       constructor(
         readonly url: string,
@@ -96,6 +127,13 @@ function sandbox(files: string[], existingCaches: string[] = []) {
       get cache() {
         return this.init.cache;
       }
+    },
+    // `new Response(body, init)` never comes back marked as redirected.
+    Response: function (
+      body: string,
+      init: { status: number; statusText: string; headers: Record<string, string> },
+    ): FakeResponse {
+      return { ...fakeResponse(body, false, init.status), headers: init.headers };
     },
     self: {
       registration: { scope: SCOPE },
@@ -112,9 +150,13 @@ function sandbox(files: string[], existingCaches: string[] = []) {
       keys: () => Promise.resolve([...store.keys()]),
       delete: (name: string) => Promise.resolve(store.delete(name)),
     },
-    fetch: (request: FakeRequest) => {
+    fetch: (request: FakeRequest & { cache?: string }) => {
       fetched.push(request.url);
-      return Promise.resolve(`network:${request.url}`);
+      if (request.cache !== undefined) expect(request.cache).toBe("reload");
+      const status = failing.includes(request.url) ? 404 : 200;
+      return Promise.resolve(
+        fakeResponse(`network:${request.url}`, redirects.includes(request.url), status),
+      );
     },
   };
   const config = { version: "v2", prefix: "lg", files };
@@ -125,15 +167,20 @@ function sandbox(files: string[], existingCaches: string[] = []) {
     handlers.get(type)?.({ waitUntil: (p: Promise<unknown>) => (pending = p) });
     await pending;
   };
-  const request = async (url: string, method = "GET", mode = "cors") => {
+  /** The served response, or null when the worker leaves the request to the browser. */
+  const respond = async (url: string, method = "GET", mode = "cors") => {
     const answer: { response: Promise<unknown> | null } = { response: null };
     handlers.get("fetch")?.({
       request: { url, method, mode },
       respondWith: (p: Promise<unknown>) => (answer.response = p),
     });
-    return answer.response === null ? null : ((await answer.response) as string);
+    return answer.response === null
+      ? null
+      : (answer.response as Promise<{ body: string; redirected: boolean; status: number }>);
   };
-  return { SCOPE, store, fetched, lifecycle, request, claimed: () => claimed };
+  const request = async (url: string, method = "GET", mode = "cors") =>
+    (await respond(url, method, mode))?.body ?? null;
+  return { SCOPE, store, fetched, lifecycle, request, respond, claimed: () => claimed };
 }
 
 describe("service worker", () => {
@@ -180,6 +227,34 @@ describe("service worker", () => {
     expect(await sw.request(`${sw.SCOPE}assets/a-1.js.map`)).toBeNull();
     expect(await sw.request("http://localhost:8080/index.html")).toBeNull(); // outside scope
     expect(await sw.request("http://example.test/demo/index.html")).toBeNull(); // other origin
+  });
+
+  it("never serves a redirected response, which browsers refuse for a navigation", async () => {
+    // Cloudflare Pages answers /index.html with a 308 to /; fetch follows it.
+    const sw = sandbox(FILES, [], { redirects: ["http://localhost:8080/demo/index.html"] });
+    await sw.lifecycle("install");
+    const stored = sw.store.get("lg-v2")?.get(`${sw.SCOPE}index.html`);
+    expect(stored?.redirected).toBe(false);
+    const page = await sw.respond(sw.SCOPE, "GET", "navigate");
+    expect(page?.redirected).toBe(false);
+    expect(page?.status).toBe(200);
+  });
+
+  it("serves a clean copy of a redirected entry left by an older worker", async () => {
+    const sw = sandbox(FILES);
+    await sw.lifecycle("install");
+    const key = `${sw.SCOPE}index.html`;
+    const old = sw.store.get("lg-v2")?.get(key);
+    if (old === undefined) throw new Error("not precached");
+    sw.store.get("lg-v2")?.set(key, { ...old, redirected: true });
+    const page = await sw.respond(sw.SCOPE, "GET", "navigate");
+    expect(page?.redirected).toBe(false);
+    expect(page?.body).toBe(`cached:${key}`);
+  });
+
+  it("fails the install when a file cannot be fetched", async () => {
+    const sw = sandbox(FILES, [], { failing: ["http://localhost:8080/demo/assets/a-1.js"] });
+    await expect(sw.lifecycle("install")).rejects.toThrow(/assets\/a-1\.js failed: 404/);
   });
 
   it("falls back to the network when a precached entry is missing", async () => {

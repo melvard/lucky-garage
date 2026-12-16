@@ -41,11 +41,34 @@ function cacheKey(request: Request): string | null {
   return PRECACHED.has(url.href) ? url.href : null;
 }
 
+/**
+ * A copy of `response` that is not marked as redirected. Hosts may redirect a
+ * precached path (Cloudflare Pages answers `/index.html` with a 308 to `/`);
+ * `fetch` follows the redirect and marks the response `redirected`, and the
+ * browser refuses such a response for a page navigation ("This site can't be
+ * reached / might be temporarily down"). A response rebuilt from the same
+ * body and headers is not marked.
+ */
+async function unredirected(response: Response): Promise<Response> {
+  if (!response.redirected) return response;
+  return new Response(await response.blob(), {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+}
+
 sw.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE).then((cache) =>
-      // `reload` bypasses the HTTP cache, so the precache holds exactly this build.
-      cache.addAll([...PRECACHED].map((url) => new Request(url, { cache: "reload" }))),
+      Promise.all(
+        [...PRECACHED].map(async (url) => {
+          // `reload` bypasses the HTTP cache, so the precache holds exactly this build.
+          const response = await fetch(new Request(url, { cache: "reload" }));
+          if (!response.ok) throw new TypeError(`Precache of ${url} failed: ${response.status}`);
+          await cache.put(url, await unredirected(response));
+        }),
+      ),
     ),
   );
 });
@@ -69,6 +92,6 @@ sw.addEventListener("fetch", (event) => {
     caches
       .open(CACHE)
       .then((cache) => cache.match(key))
-      .then((cached) => cached ?? fetch(event.request)),
+      .then((cached) => (cached === undefined ? fetch(event.request) : unredirected(cached))),
   );
 });

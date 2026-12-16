@@ -51,7 +51,9 @@ export class GameHost implements InspectorTarget {
   }
 
   private static start(container: HTMLElement): Promise<GameHandle> {
-    return createGame({ container, mode: "educational", storageNamespace: "platform" });
+    // `?muted` starts with sound off (the portfolio's embedded preview uses it).
+    const muted = new URLSearchParams(location.search).has("muted");
+    return createGame({ container, mode: "educational", storageNamespace: "platform", muted });
   }
 
   private bind(game: GameHandle): void {
